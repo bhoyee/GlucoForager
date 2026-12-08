@@ -27,6 +27,9 @@ function Signals({ s }) {
   if (s.countries?.length) bits.push(s.countries.map((c) => (c === 'gb' ? 'UK' : c.toUpperCase())).join(' + '));
   if (s.engines?.length) bits.push(s.engines.map((e) => e[0].toUpperCase() + e.slice(1)).join(' + ') + ' discovery');
   if (s.bing_volume) bits.push(`~${Number(s.bing_volume).toLocaleString()} Bing searches / 4 wks`);
+  for (const [market, volume] of Object.entries(s.google_monthly_searches || {})) {
+    bits.push(`~${volume.toLocaleString()} Google searches / month (${market})`);
+  }
   if (s.trend && s.trend >= 1.1) bits.push(`rising ${Math.round((s.trend - 1) * 100)}%`);
   if (s.recipe_matches) bits.push(`${s.recipe_matches} potential recipe matches`);
   if (s.seasonal) bits.push('seasonal');
@@ -127,7 +130,7 @@ export default function BlogAutopilotPage() {
       <div className="admin-recipes-header">
         <h2 className="admin-title">Blog Autopilot</h2>
         <p className="admin-subtitle">
-          Each Sunday evening, Autopilot uses US and UK autocomplete suggestions and available Bing search volumes to
+          Each Sunday evening, Autopilot uses US and UK autocomplete suggestions and available Google and Bing volume estimates to
           plan recipe and meal-planning topics. {data?.daily_drafts ? 'Drafts can be written daily at 6am UK time.' :
             'Drafts can be written at 6am UK time on Monday, Wednesday and Friday.'} You publish approved drafts in the blog editor.
         </p>
@@ -138,8 +141,20 @@ export default function BlogAutopilotPage() {
       {data ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, margin: '12px 0 18px' }}>
           <span className={`admin-badge ${data.enabled ? 'success' : 'warning'}`}>{data.enabled ? 'Schedule on' : 'Schedule off'}</span>
+          <label>
+            <input
+              type="checkbox"
+              checked={!!data.daily_drafts}
+              disabled={!!busyId || data.planning}
+              onChange={(event) => act('schedule', '/draft-schedule', { enabled: event.target.checked }, 'Draft frequency saved.')}
+            />{' '}
+            Daily drafts
+          </label>
           <span className={`admin-badge ${data.bing_configured ? 'success' : 'warning'}`}>
-            {data.bing_configured ? 'Bing volumes connected' : 'Bing key missing'}
+            {data.bing_configured ? 'Bing search volume connected' : 'Bing search volume unavailable'}
+          </span>
+          <span className={`admin-badge ${data.google_volume_configured ? 'success' : 'warning'}`}>
+            {data.google_volume_configured ? 'Google volume credentials configured' : 'Google volume needs setup'}
           </span>
           <span className={`admin-badge ${data.ai_configured ? 'success' : 'warning'}`}>{data.ai_configured ? 'AI ready' : 'AI key missing'}</span>
           {data.planning ? <span className="admin-badge warning">Researching… (about 10 min)</span> : null}

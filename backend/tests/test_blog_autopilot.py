@@ -61,10 +61,14 @@ class BingStatsTest(unittest.TestCase):
 
 class PlanningTest(unittest.TestCase):
     def test_daily_drafts_are_optional(self):
+        db = mock.Mock()
+        db.get.return_value = None
         with mock.patch.object(blog_autopilot.settings, "blog_autopilot_daily_drafts", False):
-            self.assertEqual(blog_autopilot.draft_weekdays(), (0, 2, 4))
+            self.assertEqual(blog_autopilot.draft_weekdays(db), (0, 2, 4))
         with mock.patch.object(blog_autopilot.settings, "blog_autopilot_daily_drafts", True):
-            self.assertEqual(blog_autopilot.draft_weekdays(), tuple(range(7)))
+            self.assertEqual(blog_autopilot.draft_weekdays(db), tuple(range(7)))
+            db.get.return_value = mock.Mock(value="0")
+            self.assertEqual(blog_autopilot.draft_weekdays(db), (0, 2, 4))
 
     def test_sunday_plans_next_week_other_days_plan_this_week(self):
         self.assertEqual(blog_autopilot.planning_week(date(2026, 10, 25)), date(2026, 10, 26))  # Sunday

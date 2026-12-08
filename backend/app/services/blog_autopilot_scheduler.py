@@ -6,7 +6,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from ..core.config import settings
-from .blog_autopilot import draft_weekdays, run_draft_day_job, run_weekly_plan_job
+from .blog_autopilot import run_draft_day_job, run_weekly_plan_job
 
 logger = logging.getLogger(__name__)
 _SCHEDULER: BackgroundScheduler | None = None
@@ -30,12 +30,7 @@ def start_blog_autopilot_scheduler() -> None:
     )
     scheduler.add_job(
         run_draft_day_job,
-        CronTrigger(
-            day_of_week=",".join(map(str, draft_weekdays())),
-            hour=6,
-            minute=0,
-            timezone=scheduler.timezone,
-        ),
+        CronTrigger(hour=6, minute=0, timezone=scheduler.timezone),
         id="blog_autopilot_draft",
         replace_existing=True,
         max_instances=1,

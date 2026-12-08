@@ -7,7 +7,7 @@ from unittest.mock import patch
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.api.endpoints.admin_blog_autopilot import autopilot_overview
+from app.api.endpoints.admin_blog_autopilot import DraftScheduleRequest, autopilot_overview, update_draft_schedule
 from app.models.app_setting import AppSetting
 from app.models.blog_post import BlogPost
 from app.models.blog_topic import BlogTopic
@@ -70,10 +70,12 @@ class SearchConsoleTest(unittest.TestCase):
             db.commit()
             report = blog_search_console.read_export(make_export(), "https://www.glucoforager.com")
             blog_search_console.save_export(db, report)
+            update_draft_schedule(DraftScheduleRequest(enabled=True), db=db)
             first = autopilot_overview(page=1, db=db)
             second = autopilot_overview(page=2, db=db)
             last = autopilot_overview(page=99, db=db)
             self.assertTrue(first["drafting"])
+            self.assertTrue(first["daily_drafts"])
             self.assertEqual(first["search_console"]["query_count"], 4)
             self.assertEqual(last["page"], 3)
             self.assertEqual(

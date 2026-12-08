@@ -98,6 +98,7 @@ class Candidate:
     seasonal: bool = False
     score: float = 0.0
     search_console: dict | None = None
+    google_monthly_searches: dict[str, int] = field(default_factory=dict)
 
     def signals(self) -> dict:
         return {
@@ -110,6 +111,7 @@ class Candidate:
             "recipe_matches": self.recipe_matches,
             "seasonal": self.seasonal,
             "search_console": self.search_console,
+            "google_monthly_searches": self.google_monthly_searches,
         }
 
 

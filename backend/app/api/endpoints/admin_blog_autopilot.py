@@ -17,6 +17,7 @@ from ...models.admin_user import AdminUser
 from ...models.blog_post import BlogPost
 from ...models.blog_topic import BlogTopic
 from ...services import blog_autopilot
+from ...services.google_keyword_volume import configured as google_volume_configured
 from ...services.blog_search_console import MAX_UPLOAD, load_export, read_export, refresh_opportunities, save_export
 
 router = APIRouter(prefix="/admin/blog/autopilot", tags=["admin-blog"])
@@ -68,8 +69,9 @@ def autopilot_overview(
     snapshot = load_export(db)
     return {
         "enabled": bool(settings.blog_autopilot_enabled),
-        "daily_drafts": settings.blog_autopilot_daily_drafts,
+        "daily_drafts": blog_autopilot.daily_drafts_enabled(db),
         "bing_configured": bool((settings.bing_webmaster_api_key or "").strip()),
+        "google_volume_configured": google_volume_configured(),
         "ai_configured": bool((settings.openai_api_key or "").strip()),
         "planning": _RUNNING["plan"],
         "drafting": query.filter(BlogTopic.status == "drafting").first() is not None,
@@ -102,6 +104,21 @@ def import_search_console(
 
 class PlanRequest(BaseModel):
     force: bool = False
+
+
+class DraftScheduleRequest(BaseModel):
+    enabled: bool
+
+
+@router.post("/draft-schedule")
+def update_draft_schedule(
+    payload: DraftScheduleRequest,
+    db: Session = Depends(get_db),
+    current_admin: AdminUser = Depends(get_current_admin),  # noqa: ARG001
+    staff: AdminUser = Depends(require_staff_permission("blog.write")),  # noqa: ARG001
+):
+    blog_autopilot.set_daily_drafts(db, payload.enabled)
+    return {"note": "Draft frequency saved. Re-plan unwritten topics to apply it to the current plan."}
 
 
 def _plan_in_background(force: bool) -> None:
