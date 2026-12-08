@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import logging
 import threading
-from datetime import date, timedelta
+from math import ceil
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -17,6 +17,7 @@ from ...models.admin_user import AdminUser
 from ...models.blog_post import BlogPost
 from ...models.blog_topic import BlogTopic
 from ...services import blog_autopilot
+from ...services.blog_search_console import MAX_UPLOAD, load_export, read_export, refresh_opportunities, save_export
 
 router = APIRouter(prefix="/admin/blog/autopilot", tags=["admin-blog"])
 logger = logging.getLogger(__name__)
@@ -46,26 +47,57 @@ def _topic(t: BlogTopic, posts: dict[int, BlogPost]) -> dict:
 
 @router.get("")
 def autopilot_overview(
+    page: int = Query(1, ge=1),
     db: Session = Depends(get_db),
     current_admin: AdminUser = Depends(get_current_admin),  # noqa: ARG001
     staff: AdminUser = Depends(require_staff_permission("blog.read")),  # noqa: ARG001
 ):
-    since = blog_autopilot.week_monday(date.today()) - timedelta(weeks=4)
+    page_size = 12
+    query = db.query(BlogTopic)
+    total = query.count()
+    page_count = max(1, ceil(total / page_size))
+    page = min(page, page_count)
     topics = (
-        db.query(BlogTopic)
-        .filter(BlogTopic.week_of >= since)
-        .order_by(BlogTopic.week_of.desc(), BlogTopic.planned_for.asc().nulls_last(), BlogTopic.score.desc())
+        query.order_by(BlogTopic.week_of.desc(), BlogTopic.planned_for.asc().nulls_last(), BlogTopic.score.desc(), BlogTopic.id.desc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
         .all()
     )
     post_ids = [t.post_id for t in topics if t.post_id]
     posts = {p.id: p for p in db.query(BlogPost).filter(BlogPost.id.in_(post_ids)).all()} if post_ids else {}
+    snapshot = load_export(db)
     return {
         "enabled": bool(settings.blog_autopilot_enabled),
+        "daily_drafts": settings.blog_autopilot_daily_drafts,
         "bing_configured": bool((settings.bing_webmaster_api_key or "").strip()),
         "ai_configured": bool((settings.openai_api_key or "").strip()),
         "planning": _RUNNING["plan"],
+        "drafting": query.filter(BlogTopic.status == "drafting").first() is not None,
+        "page": page,
+        "page_count": page_count,
+        "total": total,
+        "search_console": {
+            "imported_at": snapshot.get("imported_at"),
+            "query_count": len(snapshot.get("queries", [])),
+            "refreshes": refresh_opportunities(snapshot),
+        },
         "topics": [_topic(t, posts) for t in topics],
     }
+
+
+@router.post("/search-console")
+def import_search_console(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_admin: AdminUser = Depends(get_current_admin),  # noqa: ARG001
+    staff: AdminUser = Depends(require_staff_permission("blog.write")),  # noqa: ARG001
+):
+    try:
+        snapshot = read_export(file.file.read(MAX_UPLOAD + 1), settings.site_url or "https://www.glucoforager.com")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    save_export(db, snapshot)
+    return {"note": f"Imported {len(snapshot['queries']):,} queries and {len(snapshot['pages']):,} pages."}
 
 
 class PlanRequest(BaseModel):

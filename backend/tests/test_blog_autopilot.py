@@ -60,6 +60,12 @@ class BingStatsTest(unittest.TestCase):
 
 
 class PlanningTest(unittest.TestCase):
+    def test_daily_drafts_are_optional(self):
+        with mock.patch.object(blog_autopilot.settings, "blog_autopilot_daily_drafts", False):
+            self.assertEqual(blog_autopilot.draft_weekdays(), (0, 2, 4))
+        with mock.patch.object(blog_autopilot.settings, "blog_autopilot_daily_drafts", True):
+            self.assertEqual(blog_autopilot.draft_weekdays(), tuple(range(7)))
+
     def test_sunday_plans_next_week_other_days_plan_this_week(self):
         self.assertEqual(blog_autopilot.planning_week(date(2026, 10, 25)), date(2026, 10, 26))  # Sunday
         self.assertEqual(blog_autopilot.planning_week(date(2026, 10, 28)), date(2026, 10, 26))  # Wednesday
@@ -73,18 +79,42 @@ class PlanningTest(unittest.TestCase):
         self.assertIn("rising 35%", text)
 
     def test_topic_pick_falls_back_to_score_order_without_ai(self):
-        cands = [Candidate(str(i), f"kw {i}", ["p"], set(), 0, score=10 - i) for i in range(8)]
+        cands = [Candidate(str(i), f"recipe {i}", [], set(), 0, score=10 - i) for i in range(8)]
         with mock.patch.object(blog_autopilot, "_ask_json", return_value=None):
             picks = blog_autopilot.choose_topics(cands, [], 6)
-        self.assertEqual([p["candidate"].keyword for p in picks], [f"kw {i}" for i in range(6)])
+        self.assertEqual([p["candidate"].keyword for p in picks], [f"recipe {i}" for i in range(6)])
 
     def test_ai_picks_are_validated(self):
-        cands = [Candidate(str(i), f"kw {i}", ["p"], set(), 0) for i in range(4)]
+        cands = [Candidate(str(i), f"recipe {i}", [], set(), 0) for i in range(4)]
         reply = {"picks": [{"index": 2, "title_idea": "T"}, {"index": 2}, {"index": 99}, {"index": "1"}]}
         with mock.patch.object(blog_autopilot, "_ask_json", return_value=reply):
             picks = blog_autopilot.choose_topics(cands, [], 3)
-        self.assertEqual([p["candidate"].keyword for p in picks], ["kw 2", "kw 0", "kw 1"])
+        self.assertEqual([p["candidate"].keyword for p in picks], ["recipe 2"])
         self.assertEqual(picks[0]["title_idea"], "T")
+
+    def test_practical_topics_take_priority_without_ai(self):
+        cands = [
+            Candidate(topic_key(keyword), keyword, [], set(), 0, score=score_value)
+            for keyword, score_value in [
+                ("can diabetics drink green tea", 100),
+                ("can diabetics drink milk", 90),
+                ("can diabetics eat sweet potatoes", 80),
+                ("diabetic snack recipes", 40),
+                ("breakfast ideas for insulin resistance", 8),
+            ]
+        ]
+        with mock.patch.object(blog_autopilot, "_ask_json", return_value=None):
+            picks = blog_autopilot.choose_topics(cands, [], 3)
+        self.assertEqual(
+            [p["candidate"].keyword for p in picks],
+            ["breakfast ideas for insulin resistance", "diabetic snack recipes"],
+        )
+
+    def test_editor_can_leave_all_slots_empty(self):
+        keyword = "diabetic breakfast"
+        candidate = Candidate(topic_key(keyword), keyword, [], set(), 0)
+        with mock.patch.object(blog_autopilot, "_ask_json", return_value={"picks": []}):
+            self.assertEqual(blog_autopilot.choose_topics([candidate], ["Diabetic Breakfast"], 3), [])
 
 
 class DraftCleanupTest(unittest.TestCase):
@@ -109,6 +139,16 @@ class DraftCleanupTest(unittest.TestCase):
         self.assertTrue(any("Short" in w for w in warnings))
         self.assertTrue(any("Meta description" in w for w in warnings))
         self.assertFalse(any("title" in w for w in warnings))
+
+    def test_drafts_flag_glucose_promises_and_use_topic_specific_actions(self):
+        warnings = blog_autopilot.quality_checks(
+            {"seo_description": "Breakfast ideas that keep your glucose steady."},
+            "<p>Try these options.</p>",
+            "breakfast ideas",
+        )
+        self.assertTrue(any("glucose promises" in warning for warning in warnings))
+        self.assertIn("/recipes?meal=breakfast", blog_autopilot._cta_html("quick breakfast ideas"))
+        self.assertIn("/download", blog_autopilot._cta_html("7-day meal plan"))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
@@ -20,11 +20,15 @@ const fmtDay = (iso) =>
 
 function Signals({ s }) {
   const bits = [];
+  if (s.search_console) {
+    const { name, clicks, impressions, position } = s.search_console;
+    bits.push(`Search Console: ${name} (${clicks} clicks, ${impressions} impressions, position ${position})`);
+  }
   if (s.countries?.length) bits.push(s.countries.map((c) => (c === 'gb' ? 'UK' : c.toUpperCase())).join(' + '));
-  if (s.engines?.length) bits.push(s.engines.map((e) => e[0].toUpperCase() + e.slice(1)).join(' + '));
+  if (s.engines?.length) bits.push(s.engines.map((e) => e[0].toUpperCase() + e.slice(1)).join(' + ') + ' discovery');
   if (s.bing_volume) bits.push(`~${Number(s.bing_volume).toLocaleString()} Bing searches / 4 wks`);
   if (s.trend && s.trend >= 1.1) bits.push(`rising ${Math.round((s.trend - 1) * 100)}%`);
-  if (s.recipe_matches) bits.push(`${s.recipe_matches} matching recipes`);
+  if (s.recipe_matches) bits.push(`${s.recipe_matches} potential recipe matches`);
   if (s.seasonal) bits.push('seasonal');
   return <div style={{ color: '#6b7280', fontSize: 13 }}>{bits.join(' · ')}</div>;
 }
@@ -35,12 +39,17 @@ export default function BlogAutopilotPage() {
   const [data, setData] = useState(null);
   const [message, setMessage] = useState('');
   const [busyId, setBusyId] = useState(null);
+  const [page, setPage] = useState(1);
+  const request = useRef(0);
 
   const call = useCallback(
     async (path, options = {}) => {
       const res = await fetch(`${API_URL}/api/admin/blog/autopilot${path}`, {
         ...options,
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+        },
       });
       if (res.status === 401) {
         localStorage.removeItem('adminToken');
@@ -55,12 +64,14 @@ export default function BlogAutopilotPage() {
   );
 
   const load = useCallback(async () => {
+    const id = ++request.current;
     try {
-      setData(await call(''));
+      const result = await call(`?page=${page}`);
+      if (id === request.current) setData(result);
     } catch (e) {
-      setMessage(e.message);
+      if (id === request.current) setMessage(e.message);
     }
-  }, [call]);
+  }, [call, page]);
 
   useEffect(() => {
     if (!token) {
@@ -71,7 +82,7 @@ export default function BlogAutopilotPage() {
   }, [token, router, load]);
 
   // While research or a draft is running, refresh every 20 seconds.
-  const busy = data?.planning || data?.topics?.some((t) => t.status === 'drafting');
+  const busy = data?.planning || data?.drafting;
   useEffect(() => {
     if (!busy) return undefined;
     const id = setInterval(load, 20000);
@@ -82,14 +93,24 @@ export default function BlogAutopilotPage() {
     setBusyId(id);
     setMessage('');
     try {
-      const res = await call(path, { method: 'POST', body: body ? JSON.stringify(body) : undefined });
+      const requestBody = body instanceof FormData ? body : body ? JSON.stringify(body) : undefined;
+      const res = await call(path, { method: 'POST', body: requestBody });
       setMessage(res?.note || okMessage);
+      if (id === 'plan' || id === 'replan') setPage(1);
       await load();
     } catch (e) {
       setMessage(e.message);
     } finally {
       setBusyId(null);
     }
+  };
+
+  const importSearchConsole = (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const body = new FormData(form);
+    act('search-console', '/search-console', body, 'Search Console export imported.');
+    form.reset();
   };
 
   const weeks = useMemo(() => {
@@ -106,9 +127,9 @@ export default function BlogAutopilotPage() {
       <div className="admin-recipes-header">
         <h2 className="admin-title">Blog Autopilot</h2>
         <p className="admin-subtitle">
-          Every Sunday evening it researches what people in the US and UK are searching (Google and Bing autocomplete, Bing
-          search volumes) and plans three topics. Drafts are written at 6am on Mon, Wed and Fri and emailed to you. Nothing is
-          published until you publish it.
+          Each Sunday evening, Autopilot uses US and UK autocomplete suggestions and available Bing search volumes to
+          plan recipe and meal-planning topics. {data?.daily_drafts ? 'Drafts can be written daily at 6am UK time.' :
+            'Drafts can be written at 6am UK time on Monday, Wednesday and Friday.'} You publish approved drafts in the blog editor.
         </p>
       </div>
 
@@ -144,6 +165,44 @@ export default function BlogAutopilotPage() {
         <p>Loading…</p>
       )}
 
+      {data?.search_console ? (
+        <section style={{ marginBottom: 24 }}>
+          <h3>Google Search Console</h3>
+          <p>
+            {data.search_console.imported_at
+              ? `${data.search_console.query_count.toLocaleString()} queries in the latest imported report. Re-plan unwritten topics to use it now.`
+              : 'Import the sitewide Search results CSV ZIP to use its queries in the next plan.'}
+          </p>
+          <form onSubmit={importSearchConsole} style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            <input aria-label="Search Console CSV ZIP" type="file" name="file" accept=".zip,application/zip" required />
+            <button type="submit" className="admin-button secondary" disabled={!!busyId || data.planning}>
+              Import report
+            </button>
+          </form>
+          {data.search_console.refreshes.length ? (
+            <div className="admin-table-wrap">
+              <h4>Existing pages to review</h4>
+              <table className="admin-table">
+                <thead>
+                  <tr><th>Page</th><th>Impressions</th><th>Clicks</th><th>CTR</th><th>Position</th></tr>
+                </thead>
+                <tbody>
+                  {data.search_console.refreshes.map((row) => (
+                    <tr key={row.name}>
+                      <td><a href={row.name} target="_blank" rel="noreferrer">{new URL(row.name).pathname}</a></td>
+                      <td>{row.impressions.toLocaleString()}</td>
+                      <td>{row.clicks.toLocaleString()}</td>
+                      <td>{row.ctr}%</td>
+                      <td>{row.position}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
       {data && weeks.length === 0 ? (
         <p style={{ color: '#6b7280' }}>No topics yet. The first plan arrives on Sunday evening, or click “Plan this week now”.</p>
       ) : null}
@@ -172,6 +231,16 @@ export default function BlogAutopilotPage() {
                         <strong>{t.post?.title || t.title_idea || t.keyword}</strong>
                         <div style={{ color: '#0f766e', fontSize: 13 }}>Keyword: {t.keyword}</div>
                         <Signals s={t.signals || {}} />
+                        <div style={{ fontSize: 13 }}>
+                          {['US', 'GB'].map((region) => (
+                            <a key={region} style={{ marginRight: 8 }}
+                              href={`https://trends.google.com/trends/explore?date=today%203-m&geo=${region}&q=${encodeURIComponent(t.keyword)}`}
+                              target="_blank" rel="noreferrer">
+                              Trends {region === 'GB' ? 'UK' : region}
+                            </a>
+                          ))}
+                        </div>
+                        {t.reason ? <div style={{ fontSize: 13, marginTop: 4 }}>{t.reason}</div> : null}
                         {t.angle ? <div style={{ fontSize: 13, marginTop: 4 }}>{t.angle}</div> : null}
                         {t.signals?.checks?.length ? (
                           <div style={{ fontSize: 13, color: '#92400e', marginTop: 4 }}>Check: {t.signals.checks.join(' · ')}</div>
@@ -219,6 +288,15 @@ export default function BlogAutopilotPage() {
           </div>
         </section>
       ))}
+      {data?.page_count > 1 ? (
+        <nav aria-label="Topic history pages" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <button type="button" className="admin-button secondary" disabled={data.page <= 1 || !!busyId}
+            onClick={() => setPage(data.page - 1)}>Previous</button>
+          <span aria-live="polite">Page {data.page} of {data.page_count} · {data.total} topics</span>
+          <button type="button" className="admin-button secondary" disabled={data.page >= data.page_count || !!busyId}
+            onClick={() => setPage(data.page + 1)}>Next</button>
+        </nav>
+      ) : null}
     </div>
   );
 }

@@ -3,7 +3,7 @@ to review. It never publishes and never emails readers - every post is saved as 
 draft, and only an admin publishing it in the blog editor puts it live.
 
 Sunday evening (UK): research US/UK searches -> pick 3 topics + 3 reserves -> email the plan.
-Mon/Wed/Fri 6am (UK): refresh that day's questions -> AI draft -> save as draft -> email a review link.
+At 6am UK on configured draft days: refresh questions -> save a draft -> email a review link.
 """
 
 from __future__ import annotations
@@ -23,16 +23,24 @@ from sqlalchemy.orm import Session
 from ..core.config import settings
 from ..models.blog_post import BlogPost
 from ..models.blog_topic import BlogTopic
-from .blog_keyword_research import Candidate, autocomplete_questions, diverse, research, topic_key
+from .blog_keyword_research import Candidate, autocomplete_questions, diverse, is_relevant, overlaps, research, topic_key
+from .blog_search_console import load_export
 from .html_sanitizer import RICH_CONTENT_ALLOWED_ATTRS, RICH_CONTENT_ALLOWED_TAGS, sanitize_html
 
 logger = logging.getLogger(__name__)
 
 AUTHOR_NAME = "GlucoForager Team"
-DRAFT_WEEKDAYS = (0, 2, 4)  # Mon, Wed, Fri
-PLANNED_PER_WEEK = len(DRAFT_WEEKDAYS)
 RESERVES_PER_WEEK = 3
-MIN_WORDS = 900
+MIN_WORDS = 350
+
+# December 2026 Search Console review: practical breakfast, meal plan and carb
+# queries already earn impressions for GlucoForager.
+MEAL_INTENT = re.compile(
+    r"\b(breakfasts?|lunch(?:es)?|dinners?|meal plans?|counting carbs|carb counting|"
+    r"how many carbs\b.{0,65}\b(?:per day|a day|per meal|a meal))\b",
+    re.I,
+)
+RECIPE_INTENT = re.compile(r"\b(recipes?|snacks?|meal prep|meal ideas|food swaps|shopping lists?)\b", re.I)
 
 # Sources the writer may cite. Links are still checked live before saving; dead ones are unlinked.
 TRUSTED_SOURCES = {
@@ -56,6 +64,10 @@ def _site() -> str:
 
 def week_monday(day: date) -> date:
     return day - timedelta(days=day.weekday())
+
+
+def draft_weekdays() -> tuple[int, ...]:
+    return tuple(range(7)) if settings.blog_autopilot_daily_drafts else (0, 2, 4)
 
 
 def planning_week(today: date) -> date:
@@ -101,10 +113,12 @@ def covered_keys(db: Session) -> list[str]:
 
 def reason_text(signals: dict) -> str:
     parts = []
+    if metrics := signals.get("search_console"):
+        parts.append(f"Search Console: {metrics['name']} ({metrics['clicks']:,} clicks, {metrics['impressions']:,} impressions)")
     countries = "+".join(c.upper().replace("GB", "UK") for c in signals.get("countries") or [])
     engines = "+".join(e.title() for e in signals.get("engines") or [])
     if countries:
-        parts.append(f"searched in {countries}" + (f" on {engines}" if engines else ""))
+        parts.append(f"discovered for {countries}" + (f" via {engines}" if engines else ""))
     if signals.get("bing_volume"):
         parts.append(f"~{signals['bing_volume']:,} Bing searches in 4 weeks")
     trend = signals.get("trend")
@@ -113,16 +127,49 @@ def reason_text(signals: dict) -> str:
     if signals.get("phrases", 0) > 1:
         parts.append(f"{signals['phrases']} related searches")
     if signals.get("recipe_matches"):
-        parts.append(f"links to {min(signals['recipe_matches'], 99)} of our recipes")
+        parts.append(f"{min(signals['recipe_matches'], 99)} potential recipe matches")
     if signals.get("seasonal"):
         parts.append("seasonal, coming up soon")
     text = ", ".join(parts)
-    return text[:1].upper() + text[1:] if text else "Popular search"
+    return text[:1].upper() + text[1:] if text else "No recorded search signal"
+
+
+def _topic_priority(candidate: Candidate) -> int:
+    if any(MEAL_INTENT.search(phrase) for phrase in [candidate.keyword, *candidate.phrases]):
+        return 2
+    if any(RECIPE_INTENT.search(phrase) for phrase in [candidate.keyword, *candidate.phrases]):
+        return 1
+    return 0
+
+
+def add_search_console_candidates(candidates: list[Candidate], snapshot: dict, covered: list[str]) -> list[Candidate]:
+    """Attach actual site visibility without interpreting it as Google search volume."""
+    by_key = {candidate.key: candidate for candidate in candidates}
+    for row in sorted(snapshot.get("queries", []), key=lambda metrics: metrics["impressions"], reverse=True):
+        keyword = row["name"].lower()
+        if not is_relevant(keyword) or row["impressions"] < 20:
+            continue
+        key = topic_key(keyword)
+        if not key or any(overlaps(key, existing) for existing in covered):
+            continue
+        candidate = by_key.get(key) or Candidate(key, keyword, [keyword], set(), 99)
+        if not _topic_priority(candidate) or candidate.search_console:
+            continue
+        candidate.search_console = row
+        by_key[key] = candidate
+    return list(by_key.values())
 
 
 def choose_topics(candidates: list[Candidate], existing_titles: list[str], count: int) -> list[dict]:
     """AI editor picks a varied, safe set from the top candidates; falls back to pure score order."""
-    shortlist = diverse(candidates, 30)
+    ranked = sorted(
+        candidates,
+        key=lambda c: (bool(c.search_console), _topic_priority(c), (c.search_console or {}).get("impressions", 0), c.score),
+        reverse=True,
+    )
+    shortlist = diverse([c for c in ranked if _topic_priority(c)], 30)
+    if not shortlist:
+        return []
     picks: list[dict] = []
     try:
         listing = "\n".join(
@@ -132,15 +179,18 @@ def choose_topics(candidates: list[Candidate], existing_titles: list[str], count
         data = _ask_json(
             "You are the content editor of GlucoForager, a diabetes-friendly recipe and meal-planning app "
             "for people in the US and UK. You choose blog topics from real search data.",
-            f"""Pick the {count} best blog topics from this list, best first.
+            f"""Pick up to {count} blog topics from this list, best first.
 Rules:
-- Choose by search demand: the score reflects how much people search it, so prefer high scores.
-- Any everyday diabetes/prediabetes topic is fine: food, blood sugar, A1C, exercise, sleep, weight, lifestyle.
-  Skip medication, dosing, diagnosis, symptoms, complications and anything that needs a clinician to answer.
-- Keep the set varied (not three fruit posts or three blood sugar posts).
-- Skip anything already covered by these existing posts: {json.dumps(existing_titles[:60])}
+- Prioritize practical breakfast, meal planning, carb counting, and recipe searches. Pick topics where a reader
+  needs meal ideas, a useful comparison, recipe examples, or a planning task GlucoForager can help with.
+- Favor Search Console evidence when it supports a distinct article. It measures this site's visibility.
+- The signal score combines discovery and optional Bing volume. It is not Google volume or a ranking forecast.
+- Skip ingredient yes/no questions unless the actual search calls for a practical cooking or planning task.
+- Skip topics where an existing article already serves the same intent. Leave the slot empty if no distinct
+  article is justified. Existing posts: {json.dumps(existing_titles)}
+- Skip diagnosis, medication, dosing, symptoms, complications and individualized treatment advice.
 For each pick give: index, title_idea (a click-worthy, honest title under 65 characters that contains the
-search phrase naturally), angle (one sentence: what the post answers and how), reason (one short sentence).
+search phrase naturally), angle (what the article will give the reader), reason (why it warrants its own page).
 Return JSON: {{"picks": [{{"index": 0, "title_idea": "", "angle": "", "reason": ""}}]}}
 
 Candidates:
@@ -153,13 +203,15 @@ Candidates:
             if isinstance(i, int) and 0 <= i < len(shortlist) and i not in seen:
                 seen.add(i)
                 picks.append({"candidate": shortlist[i], **{k: str(p.get(k) or "")[:300] for k in ("title_idea", "angle", "reason")}})
+        if data is not None and isinstance(data.get("picks"), list):
+            return picks[:count]
     except Exception as exc:  # noqa: BLE001
         logger.warning("Blog autopilot: AI topic pick failed, using score order: %s", exc)
     for c in shortlist:
         if len(picks) >= count:
             break
         if all(p["candidate"] is not c for p in picks):
-            picks.append({"candidate": c, "title_idea": "", "angle": "", "reason": ""})
+            picks.append({"candidate": c, "title_idea": "", "angle": "", "reason": "Practical meal or recipe query. Check existing coverage before publishing."})
     return picks[:count]
 
 
@@ -177,16 +229,19 @@ def plan_week(db: Session, *, today: date | None = None, force: bool = False) ->
     from ..api.endpoints.public_recipes import _all_public  # local import: avoids an API<->service cycle
 
     recipe_names = [r.name for r in _all_public(db) if r.name]
-    candidates = research(covered_keys=covered_keys(db), recipe_names=recipe_names, today=today)
+    covered = covered_keys(db)
+    candidates = research(covered_keys=covered, recipe_names=recipe_names, today=today)
+    candidates = add_search_console_candidates(candidates, load_export(db), covered)
     if not candidates:
         db.commit()
         logger.warning("Blog autopilot: research returned no candidates for week %s", week_of)
         return []
 
     titles = [t for (t,) in db.query(BlogPost.title).all() if t]
-    picks = choose_topics(candidates, titles, PLANNED_PER_WEEK + RESERVES_PER_WEEK)
+    draft_days = draft_weekdays()
+    picks = choose_topics(candidates, titles, len(draft_days) + RESERVES_PER_WEEK)
     taken = {t.planned_for for t in existing if t.status not in {"planned", "reserve"} and t.planned_for}
-    days = [week_of + timedelta(days=d) for d in DRAFT_WEEKDAYS]
+    days = [week_of + timedelta(days=d) for d in draft_days]
     open_days = [d for d in days if d not in taken and d >= today]
     topics = []
     for i, pick in enumerate(picks):
@@ -341,9 +396,13 @@ def quality_checks(post: dict, content: str, keyword: str) -> list[str]:
     warnings = []
     words = word_count(content)
     if words < MIN_WORDS:
-        warnings.append(f"Short: {words} words (aim for {MIN_WORDS}+)")
-    if len(re.findall(r"<h2", content, re.I)) < 3:
-        warnings.append("Fewer than 3 sections (H2)")
+        warnings.append(f"Short: {words} words. Check that the search question is fully answered.")
+    if not any(urlparse(url).hostname in TRUSTED_HOSTS for url, _ in _LINK_RE.findall(content)):
+        warnings.append("No source link found. Check any nutrition or health claims before publishing.")
+    metadata = " ".join(str(post.get(field) or "") for field in ("title", "seo_title", "seo_description", "excerpt"))
+    prose = metadata + " " + re.sub(r"<[^>]+>", " ", content)
+    if re.search(r"\b(?:reverse(?:s)? diabetes|prevent(?:s)? (?:blood sugar|glucose) spikes|keep(?:s)? (?:your )?(?:blood sugar|glucose) steady|most adults .{0,40}\d+\s*(?:g|grams))\b", prose, re.I):
+        warnings.append("Review glucose promises and broad carb targets before publishing.")
     core = [w for w in topic_key(keyword).split() if len(w) > 2]
     if core and not any(w in (post.get("title") or "").lower() for w in core):
         warnings.append("Search phrase not in the title")
@@ -358,22 +417,32 @@ DISCLAIMER_HTML = (
 )
 
 
-def _cta_html() -> str:
+def _cta_html(keyword: str) -> str:
+    if re.search(r"\bbreakfasts?\b", keyword, re.I):
+        return (
+            "<h2>Find a breakfast to make</h2>"
+            f'<p><a href="{_site()}/recipes?meal=breakfast">Browse breakfast recipes</a> '
+            "with prep times and estimated carbs per serving.</p>"
+        )
+    if MEAL_INTENT.search(keyword):
+        return (
+            "<h2>Plan meals with ingredients you have</h2>"
+            f'<p><a href="{_site()}/download">Get the GlucoForager app</a> to find meal ideas '
+            "from your ingredients and see estimated carbs per serving.</p>"
+        )
     return (
-        "<h2>Make it easier with GlucoForager</h2>"
-        "<p>GlucoForager turns the food you already have into diabetes-friendly recipes, with carbs per serving, "
-        "smart swaps and a glucose log that shows how meals affect you. "
-        f'<a href="{_site()}/download">Try it free</a> or browse our '
-        f'<a href="{_site()}/recipes">free diabetes-friendly recipes</a>.</p>'
+        "<h2>Find a recipe to make</h2>"
+        f'<p><a href="{_site()}/recipes">Browse diabetes-friendly recipes</a> '
+        "with ingredients, cooking steps and estimated carbs per serving.</p>"
     )
 
 
 WRITER_SYSTEM = """You write for the GlucoForager blog: practical, warm, evidence-based articles about eating well
 with diabetes and prediabetes, for adults in the US and UK. You are careful and accurate: you never invent
-statistics, studies or quotes, never give medication or dosing advice, and say "talk to your care team" where
-individual advice is needed. Write in clear plain English (reading age ~12), short paragraphs, US spelling
-with UK terms in brackets where they differ (e.g. zucchini (courgette)). Give carbs in grams and blood sugar
-in both mg/dL and mmol/L."""
+statistics, studies, quotes, carb counts or glucose readings. Avoid universal carb targets, promises about
+glucose response, and medication or dosing advice. Signpost to the care team where individual advice is
+needed. Use short paragraphs, plain English and US spelling with UK terms where helpful. If glucose units
+are necessary, show mg/dL and mmol/L only when the values are supported by the source."""
 
 
 def _writer_prompt(topic: BlogTopic, questions: list[str], recipes: list[dict], posts: list[dict]) -> str:
@@ -381,21 +450,22 @@ def _writer_prompt(topic: BlogTopic, questions: list[str], recipes: list[dict], 
 Working title idea: {topic.title_idea or '(write your own)'}
 Angle: {topic.angle or 'Answer the search directly and practically.'}
 Related searches to cover naturally: {json.dumps((topic.related or [])[:12])}
-Real questions people search (answer 4-6 of the best in the FAQ): {json.dumps(questions[:12])}
+Related autocomplete questions (use only if they help answer the main question): {json.dumps(questions[:12])}
 
 Structure (HTML using only p, h2, h3, ul, ol, li, strong, em, a, table, thead, tbody, tr, th, td):
-1. Opening: a 2-3 sentence direct answer to the search (this is what Google shows), no heading before it.
-2. 4-7 H2 sections with practical, specific detail that fully answers what people are searching. For food
-   topics: portions, carbs per typical serving, better choices and swaps. A simple table where it genuinely helps.
-3. Only if the topic is about food, you may link 1-3 of these recipes where they truly fit (exact URLs only);
-   otherwise link none: {json.dumps([{k: r[k] for k in ('name', 'url', 'carbs_g')} for r in recipes])}
-4. Optionally link 1-2 related posts (exact URLs only): {json.dumps(posts)}
-5. "Frequently asked questions" H2 with each question as an H3 and a 2-4 sentence answer.
-6. Cite 2-3 sources inline as links, using only these pages: {json.dumps(TRUSTED_SOURCES)}
-Do not add a disclaimer or app promotion - those are added automatically. 1,200-1,800 words.
+1. Open with a direct answer in two or three sentences. Avoid repeating the question as an introduction.
+2. Give a usable comparison, recipe selection, or meal-planning example. Use headings and tables where the
+   reader needs them. Keep the length proportional to the question and omit repetitive sections.
+3. Link relevant GlucoForager recipes using these exact URLs. Use carbs_g only where supplied, label it
+   estimated per serving, and omit missing figures: {json.dumps([{k: r[k] for k in ('name', 'url', 'carbs_g')} for r in recipes])}
+4. Link a related guide if it answers the reader's next question (exact URLs only): {json.dumps(posts)}
+5. Add a visible FAQ only if it answers a useful question the body has not covered.
+6. Use inline sources for health or nutrition claims. Use a source only when its page directly supports the
+   claim. If the evidence cannot be verified, omit the claim: {json.dumps(TRUSTED_SOURCES)}
+The application adds the disclaimer and the next action.
 
 Return JSON: {{"title": "under 65 chars, contains the phrase naturally", "seo_title": "under 60 chars",
-"seo_description": "140-155 chars, contains the phrase, makes people want to click", "excerpt": "1-2 sentences, under 250 chars",
+"seo_description": "up to 155 chars describing the specific recipes, examples or comparison in the article", "excerpt": "1-2 sentences, under 250 chars",
 "focus_keyword": "{topic.keyword}", "content_html": "..."}}"""
 
 
@@ -416,7 +486,7 @@ def write_draft(db: Session, topic: BlogTopic, *, check_links: bool = True) -> B
     allowed = {r["url"] for r in recipes} | {p["url"] for p in posts} | {f"{_site()}/recipes", f"{_site()}/download"}
     content, removed = clean_links(str(data["content_html"]), allowed, check_external=check_links)
     content = sanitize_html(
-        content + _cta_html() + DISCLAIMER_HTML,
+        content + _cta_html(topic.keyword) + DISCLAIMER_HTML,
         allowed_tags=RICH_CONTENT_ALLOWED_TAGS,
         allowed_attrs=RICH_CONTENT_ALLOWED_ATTRS,
         max_length=1_000_000,
