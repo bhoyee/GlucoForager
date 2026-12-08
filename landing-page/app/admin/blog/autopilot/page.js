@@ -140,7 +140,15 @@ export default function BlogAutopilotPage() {
 
       {data ? (
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, margin: '12px 0 18px' }}>
-          <span className={`admin-badge ${data.enabled ? 'success' : 'warning'}`}>{data.enabled ? 'Schedule on' : 'Schedule off'}</span>
+          <label title="Controls automatic planning and drafting. Manual actions remain available.">
+            <input
+              type="checkbox"
+              checked={!!data.enabled}
+              disabled={!!busyId}
+              onChange={(event) => act('automatic-schedule', '/schedule', { enabled: event.target.checked }, 'Automatic schedule saved.')}
+            />{' '}
+            Automatic schedule
+          </label>
           <label>
             <input
               type="checkbox"
@@ -159,6 +167,14 @@ export default function BlogAutopilotPage() {
           <span className={`admin-badge ${data.ai_configured ? 'success' : 'warning'}`}>{data.ai_configured ? 'AI ready' : 'AI key missing'}</span>
           {data.planning ? <span className="admin-badge warning">Researching… (about 10 min)</span> : null}
           <span style={{ flex: 1 }} />
+          <button
+            type="button"
+            className="admin-button secondary"
+            onClick={() => act('google-volume', '/google-volume', { topic_ids: data.topics.map((topic) => topic.id) }, 'Google search volumes refreshed.')}
+            disabled={!!busyId || !data.google_volume_configured || !data.topics.length}
+          >
+            Refresh Google volumes
+          </button>
           <button
             type="button"
             className="admin-button info"
