@@ -7,6 +7,7 @@ import BlogCoverImage from '../../../components/BlogCoverImage';
 import BlogAppPromo from '../../../components/BlogAppPromo';
 import BlogImageFallback from '../../../components/BlogImageFallback';
 import { formatDMY } from '../../../lib/formatDate';
+import { blogGuides } from '../../../lib/blogGuides';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8010';
 const API_BASE = API_URL.replace(/\/+$/, '');
@@ -213,7 +214,7 @@ export async function generateMetadata({ params }) {
     const coverUrl = resolveImageUrl(post.image_url);
     const imageUrl = coverUrl ? coverUrl : `${SITE_URL}/blog/${post.slug}/opengraph-image`;
     const metaTitle = (post.seo_title || post.title || '').trim();
-    const metaDescription = stripHtml(post.seo_description || post.excerpt || post.title || '').trim();
+    const metaDescription = stripHtml(blogGuides[post.slug]?.description || post.seo_description || post.excerpt || post.title);
     return {
       title: metaTitle || post.title,
       description: metaDescription || post.title,
@@ -266,6 +267,7 @@ export default async function BlogPostPage({ params }) {
   }
 
   const post = await postRes.json();
+  const guide = blogGuides[post.slug];
   const initialComments = commentsRes.ok ? await commentsRes.json() : [];
   const url = `${SITE_URL}/blog/${post.slug}`;
   const coverUrl = resolveImageUrl(post.image_url);
@@ -274,7 +276,7 @@ export default async function BlogPostPage({ params }) {
     '@context': 'https://schema.org',
     '@type': 'BlogPosting',
     headline: post.title,
-    description: stripHtml(post.seo_description || post.excerpt || post.title),
+    description: stripHtml(guide?.description || post.seo_description || post.excerpt || post.title),
     image: [jsonLdImageUrl],
     datePublished: post.published_at || undefined,
     dateModified: post.updated_at || post.published_at || undefined,
@@ -314,8 +316,25 @@ export default async function BlogPostPage({ params }) {
               {post.author_name ? <span>By {post.author_name}</span> : null}
               {post.published_at ? <span>{formatDMY(post.published_at)}</span> : null}
             </div>
-            {post.excerpt ? <p className="text-lg text-gray-700">{stripHtml(post.excerpt)}</p> : null}
+            {guide || post.excerpt ? <p className="text-lg text-gray-700">{guide?.description || stripHtml(post.excerpt)}</p> : null}
           </header>
+
+          {guide ? (
+            <nav aria-label="Related meal planning guides" className="rounded-xl bg-teal-50 p-4">
+              {post.slug === 'blood-sugar-friendly-breakfast' ? (
+                <p className="mb-3 text-gray-800">
+                  For breakfast now, try spinach and scrambled eggs or Greek yoghurt with berries and nuts.
+                  For tomorrow, mix overnight oats tonight and refrigerate them until morning.
+                </p>
+              ) : null}
+              <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-teal-800">
+                {Object.entries(blogGuides).filter(([slug]) => slug !== post.slug).map(([slug, related]) => (
+                  <li key={slug}><Link className="underline" href={`/blog/${slug}`}>{related.label}</Link></li>
+                ))}
+                <li><Link className="underline" href="/recipes?meal=breakfast">Browse breakfast recipes</Link></li>
+              </ul>
+            </nav>
+          ) : null}
 
           <article className="space-y-4 text-[17px]">
             <BlogImageFallback />

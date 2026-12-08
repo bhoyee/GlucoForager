@@ -75,7 +75,7 @@ def list_posts(page: int = 1, page_size: int = 10, db: Session = Depends(get_db)
     )
     total = base.count()
     items = (
-        base.order_by(desc(BlogPost.published_at), desc(BlogPost.created_at))
+        base.order_by(desc(BlogPost.published_at), desc(BlogPost.created_at), desc(BlogPost.id))
         .offset((page - 1) * page_size)
         .limit(page_size)
         .all()

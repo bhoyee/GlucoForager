@@ -3,7 +3,7 @@ import Image from 'next/image';
 
 export const metadata = {
   title: 'Sitemap',
-  description: 'A complete list of all pages and sections available on GlucoForager.',
+  description: 'Find the main pages and resources on GlucoForager.',
   alternates: { canonical: '/sitemap' },
   robots: { index: true, follow: true },
 };
@@ -17,6 +17,7 @@ export default function Sitemap() {
         { name: 'Features', path: '/features', description: 'Barcode & photo food scanning, glucose logging, daily carb goal, meal planning, and more' },
         { name: 'Pricing', path: '/pricing', description: 'Free forever plan, a free first week of Premium, and weekly free AI uses' },
         { name: 'Blog', path: '/blog', description: 'Diabetes-friendly cooking tips, low-glycemic recipes, and product updates' },
+        { name: 'Recipes', path: '/recipes', description: 'Browse diabetes-friendly recipes by meal' },
         { name: 'Download the App', path: '/download', description: 'Get GlucoForager on iOS or Android' },
         { name: 'Careers', path: '/careers', description: 'Open roles at GlucoForager' },
       ],
@@ -90,7 +91,7 @@ export default function Sitemap() {
         <div className="mb-12">
           <h1 className="text-4xl font-bold text-gray-900 mb-4">Sitemap</h1>
           <p className="text-gray-600">
-            A complete list of all pages and sections available on GlucoForager.
+            Find the main pages and resources on GlucoForager.
           </p>
         </div>
 
