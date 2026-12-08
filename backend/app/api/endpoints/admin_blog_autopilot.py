@@ -6,8 +6,9 @@ import logging
 import threading
 from math import ceil
 
+import httpx
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..admin_dependencies import get_current_admin, require_staff_permission
@@ -18,6 +19,7 @@ from ...models.blog_post import BlogPost
 from ...models.blog_topic import BlogTopic
 from ...services import blog_autopilot
 from ...services.google_keyword_volume import configured as google_volume_configured
+from ...services.google_keyword_volume import keyword_volume
 from ...services.blog_search_console import MAX_UPLOAD, load_export, read_export, refresh_opportunities, save_export
 
 router = APIRouter(prefix="/admin/blog/autopilot", tags=["admin-blog"])
@@ -68,7 +70,7 @@ def autopilot_overview(
     posts = {p.id: p for p in db.query(BlogPost).filter(BlogPost.id.in_(post_ids)).all()} if post_ids else {}
     snapshot = load_export(db)
     return {
-        "enabled": bool(settings.blog_autopilot_enabled),
+        "enabled": blog_autopilot.schedule_enabled(db),
         "daily_drafts": blog_autopilot.daily_drafts_enabled(db),
         "bing_configured": bool((settings.bing_webmaster_api_key or "").strip()),
         "google_volume_configured": google_volume_configured(),
@@ -108,6 +110,59 @@ class PlanRequest(BaseModel):
 
 class DraftScheduleRequest(BaseModel):
     enabled: bool
+
+
+@router.post("/schedule")
+def update_schedule(
+    payload: DraftScheduleRequest,
+    db: Session = Depends(get_db),
+    current_admin: AdminUser = Depends(get_current_admin),  # noqa: ARG001
+    staff: AdminUser = Depends(require_staff_permission("blog.write")),  # noqa: ARG001
+):
+    blog_autopilot.set_schedule_enabled(db, payload.enabled)
+    note = "Automatic planning and drafting enabled." if payload.enabled else "Automatic planning and drafting paused. Manual actions are available."
+    return {"note": note}
+
+
+class GoogleVolumeRequest(BaseModel):
+    topic_ids: list[int] = Field(min_length=1, max_length=12)
+
+
+@router.post("/google-volume")
+def refresh_google_volume(
+    payload: GoogleVolumeRequest,
+    db: Session = Depends(get_db),
+    current_admin: AdminUser = Depends(get_current_admin),  # noqa: ARG001
+    staff: AdminUser = Depends(require_staff_permission("blog.write")),  # noqa: ARG001
+):
+    if not google_volume_configured():
+        raise HTTPException(status_code=409, detail="Google Keyword Planner isn’t configured.")
+    rows = db.query(BlogTopic.id, BlogTopic.keyword).filter(BlogTopic.id.in_(payload.topic_ids)).all()
+    if not rows:
+        raise HTTPException(status_code=404, detail="No matching topics found.")
+    db.rollback()
+    with httpx.Client(timeout=12) as client:
+        estimates = keyword_volume(client, list(dict.fromkeys(row.keyword for row in rows)))
+    updated = 0
+    topics = (
+        db.query(BlogTopic)
+        .filter(BlogTopic.id.in_([row.id for row in rows]), BlogTopic.status != "drafting")
+        .order_by(BlogTopic.id)
+        .with_for_update()
+        .all()
+    )
+    for topic in topics:
+        if markets := estimates.get(topic.keyword.casefold().strip()):
+            signals = topic.signals or {}
+            topic.signals = {
+                **signals,
+                "google_monthly_searches": {**(signals.get("google_monthly_searches") or {}), **markets},
+            }
+            updated += 1
+    db.commit()
+    if not updated:
+        return {"note": "No Google estimates were saved for this page. Existing estimates were kept."}
+    return {"note": f"Saved Google estimates for {updated} of {len(rows)} topics on this page."}
 
 
 @router.post("/draft-schedule")

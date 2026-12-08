@@ -35,6 +35,7 @@ AUTHOR_NAME = "GlucoForager Team"
 RESERVES_PER_WEEK = 3
 MIN_WORDS = 350
 DAILY_DRAFTS_KEY = "blog_autopilot_daily_drafts"
+SCHEDULE_ENABLED_KEY = "blog_autopilot_schedule_enabled"
 
 # December 2026 Search Console review: practical breakfast, meal plan and carb
 # queries already earn impressions for GlucoForager.
@@ -74,11 +75,24 @@ def daily_drafts_enabled(db: Session) -> bool:
     return row.value == "1" if row else settings.blog_autopilot_daily_drafts
 
 
-def set_daily_drafts(db: Session, enabled: bool) -> None:
-    row = db.get(AppSetting, DAILY_DRAFTS_KEY) or AppSetting(key=DAILY_DRAFTS_KEY)
+def schedule_enabled(db: Session) -> bool:
+    row = db.get(AppSetting, SCHEDULE_ENABLED_KEY)
+    return row.value == "1" if row else settings.blog_autopilot_enabled
+
+
+def _save_switch(db: Session, key: str, enabled: bool) -> None:
+    row = db.get(AppSetting, key) or AppSetting(key=key)
     row.value = "1" if enabled else "0"
     db.add(row)
     db.commit()
+
+
+def set_daily_drafts(db: Session, enabled: bool) -> None:
+    _save_switch(db, DAILY_DRAFTS_KEY, enabled)
+
+
+def set_schedule_enabled(db: Session, enabled: bool) -> None:
+    _save_switch(db, SCHEDULE_ENABLED_KEY, enabled)
 
 
 def draft_weekdays(db: Session) -> tuple[int, ...]:
@@ -604,13 +618,13 @@ def _notify(db: Session, send) -> None:
 
 
 def run_weekly_plan_job() -> None:
-    if not settings.blog_autopilot_enabled:
-        return
     from ..database import SessionLocal
     from .email_service import send_blog_week_plan_email
 
     db = SessionLocal()
     try:
+        if not schedule_enabled(db):
+            return
         topics = plan_week(db)
         if topics:
             _notify(db, lambda to: send_blog_week_plan_email(to, topics))
@@ -621,12 +635,12 @@ def run_weekly_plan_job() -> None:
 
 
 def run_draft_day_job() -> None:
-    if not settings.blog_autopilot_enabled:
-        return
     from ..database import SessionLocal
 
     db = SessionLocal()
     try:
+        if not schedule_enabled(db):
+            return
         today = date.today()
         if today.weekday() not in draft_weekdays(db):
             return

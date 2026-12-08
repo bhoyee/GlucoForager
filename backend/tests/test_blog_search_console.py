@@ -7,7 +7,10 @@ from unittest.mock import patch
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.api.endpoints.admin_blog_autopilot import DraftScheduleRequest, autopilot_overview, update_draft_schedule
+from app.api.endpoints.admin_blog_autopilot import (
+    DraftScheduleRequest, GoogleVolumeRequest, autopilot_overview,
+    refresh_google_volume, update_draft_schedule, update_schedule,
+)
 from app.models.app_setting import AppSetting
 from app.models.blog_post import BlogPost
 from app.models.blog_topic import BlogTopic
@@ -64,6 +67,7 @@ class SearchConsoleTest(unittest.TestCase):
                     keyword=f"topic {i}",
                     week_of=date(2026, 12, 7),
                     status="drafting" if i == 1 else "reserve",
+                    signals={"bing_volume": 20} if i == 25 else None,
                 )
                 for i in range(1, 26)
             )
@@ -71,11 +75,20 @@ class SearchConsoleTest(unittest.TestCase):
             report = blog_search_console.read_export(make_export(), "https://www.glucoforager.com")
             blog_search_console.save_export(db, report)
             update_draft_schedule(DraftScheduleRequest(enabled=True), db=db)
+            update_schedule(DraftScheduleRequest(enabled=False), db=db)
+            with patch("app.api.endpoints.admin_blog_autopilot.google_volume_configured", return_value=True), patch(
+                "app.api.endpoints.admin_blog_autopilot.keyword_volume",
+                return_value={"topic 25": {"US": 60, "UK": 10}, "topic 1": {"US": 40}},
+            ):
+                refresh_google_volume(GoogleVolumeRequest(topic_ids=[25, 1]), db=db)
             first = autopilot_overview(page=1, db=db)
             second = autopilot_overview(page=2, db=db)
             last = autopilot_overview(page=99, db=db)
             self.assertTrue(first["drafting"])
             self.assertTrue(first["daily_drafts"])
+            self.assertFalse(first["enabled"])
+            self.assertEqual(first["topics"][0]["signals"], {"bing_volume": 20, "google_monthly_searches": {"US": 60, "UK": 10}})
+            self.assertEqual(last["topics"][0]["signals"], {})
             self.assertEqual(first["search_console"]["query_count"], 4)
             self.assertEqual(last["page"], 3)
             self.assertEqual(

@@ -60,6 +60,17 @@ class BingStatsTest(unittest.TestCase):
 
 
 class PlanningTest(unittest.TestCase):
+    def test_paused_schedule_does_not_research_or_draft(self):
+        with mock.patch("app.database.SessionLocal"), mock.patch.object(
+            blog_autopilot, "schedule_enabled", return_value=False
+        ), mock.patch.object(blog_autopilot, "plan_week") as plan, mock.patch.object(
+            blog_autopilot, "claim_topic"
+        ) as claim:
+            blog_autopilot.run_weekly_plan_job()
+            blog_autopilot.run_draft_day_job()
+        plan.assert_not_called()
+        claim.assert_not_called()
+
     def test_daily_drafts_are_optional(self):
         db = mock.Mock()
         db.get.return_value = None
