@@ -82,6 +82,7 @@ class Settings(BaseSettings):
     # Blog autopilot: weekly keyword research (Sunday) + AI drafts Mon/Wed/Fri, saved as
     # drafts for a human to review. Off unless enabled, so local/test runs never call out.
     blog_autopilot_enabled: bool = Field(False, env="BLOG_AUTOPILOT_ENABLED")
+    blog_autopilot_daily_drafts: bool = Field(False, env="BLOG_AUTOPILOT_DAILY_DRAFTS")
     blog_autopilot_model: str = Field("gpt-4.1", env="BLOG_AUTOPILOT_MODEL")
     blog_autopilot_notify_email: str | None = Field(None, env="BLOG_AUTOPILOT_NOTIFY_EMAIL")
     bing_webmaster_api_key: str | None = Field(None, env="BING_WEBMASTER_API_KEY")

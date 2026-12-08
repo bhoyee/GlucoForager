@@ -97,6 +97,7 @@ class Candidate:
     recipe_matches: int = 0
     seasonal: bool = False
     score: float = 0.0
+    search_console: dict | None = None
 
     def signals(self) -> dict:
         return {
@@ -108,6 +109,7 @@ class Candidate:
             "trend": None if self.trend is None else round(self.trend, 2),
             "recipe_matches": self.recipe_matches,
             "seasonal": self.seasonal,
+            "search_console": self.search_console,
         }
 
 
