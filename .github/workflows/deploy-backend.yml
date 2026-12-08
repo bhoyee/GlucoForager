@@ -36,12 +36,15 @@ jobs:
     steps:
       - name: Deploy to Oracle Cloud
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          GOOGLE_ADS_BACKEND_ENV: ${{ secrets.GOOGLE_ADS_BACKEND_ENV }}
         with:
           host: ${{ secrets.DEPLOY_HOST }}
           username: ${{ secrets.DEPLOY_USER }}
           key: ${{ secrets.DEPLOY_SSH_KEY }}
           passphrase: ${{ secrets.DEPLOY_SSH_PASSPHRASE }}
           port: ${{ secrets.DEPLOY_PORT || 22 }}
+          envs: GOOGLE_ADS_BACKEND_ENV
           script: |
             set -e
             cd /home/ubuntu/glucoforager
@@ -50,8 +53,68 @@ jobs:
             git fetch --prune origin
             git checkout main
             git reset --hard origin/main
+            google_ads_changed=0
+            if [ -n "$GOOGLE_ADS_BACKEND_ENV" ]; then
+              google_ads_changed="$(python3 - <<'PY'
+            import base64
+            import json
+            import os
+            import re
+            import tempfile
+            from pathlib import Path
+
+            keys = (
+                "GOOGLE_ADS_CUSTOMER_ID",
+                "GOOGLE_ADS_LOGIN_CUSTOMER_ID",
+                "GOOGLE_ADS_CLIENT_ID",
+                "GOOGLE_ADS_CLIENT_SECRET",
+                "GOOGLE_ADS_REFRESH_TOKEN",
+            )
+            values = json.loads(base64.b64decode(os.environ["GOOGLE_ADS_BACKEND_ENV"], validate=True))
+            if set(values) != set(keys) or any(not isinstance(values[key], str) for key in keys):
+                raise SystemExit("Invalid Google Ads environment configuration.")
+            if any(not values[key] for key in keys if key != "GOOGLE_ADS_LOGIN_CUSTOMER_ID"):
+                raise SystemExit("Incomplete Google Ads environment configuration.")
+
+            path = Path("backend/.env")
+            original = path.read_text(encoding="utf-8")
+            content = original
+            for key in keys:
+                entry = f"{key}={json.dumps(values[key])}"
+                pattern = re.compile(rf"(?m)^[ \t]*(?:export[ \t]+)?{key}[ \t]*=[^\n]*")
+                content, replaced = pattern.subn(lambda _: entry, content)
+                if not replaced:
+                    content = f"{content.rstrip()}\n{entry}\n"
+            if content == original:
+                print("0")
+                raise SystemExit
+
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
+                temp_path = Path(handle.name)
+                handle.write(content)
+            try:
+                temp_path.replace(path)
+            finally:
+                temp_path.unlink(missing_ok=True)
+            print("1")
+            PY
+            )"
+            fi
             docker compose up -d --build
             docker compose run --rm api alembic upgrade head
+            if [ "$google_ads_changed" = 1 ]; then
+              docker compose exec -T api python - <<'PY' || echo "warning: Google keyword-volume verification failed"
+            import httpx
+            from app.services.google_keyword_volume import keyword_volume
+
+            keyword = "diabetic meal plan"
+            with httpx.Client(timeout=15) as client:
+                estimates = keyword_volume(client, [keyword]).get(keyword, {})
+            if not {"US", "UK"} <= estimates.keys():
+                raise SystemExit("Keyword Planner did not return estimates for both markets.")
+            print("Google Keyword Planner verified in production for US and UK.")
+            PY
+            fi
             # edge-nginx resolves the API container per request, so a rebuild needs no
             # restart; reloading anyway is cheap and picks up any config change.
             docker exec edge-nginx nginx -s reload || echo "warning: nginx reload failed or container not found"

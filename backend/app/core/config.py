@@ -86,6 +86,12 @@ class Settings(BaseSettings):
     blog_autopilot_model: str = Field("gpt-4.1", env="BLOG_AUTOPILOT_MODEL")
     blog_autopilot_notify_email: str | None = Field(None, env="BLOG_AUTOPILOT_NOTIFY_EMAIL")
     bing_webmaster_api_key: str | None = Field(None, env="BING_WEBMASTER_API_KEY")
+    google_ads_customer_id: str = ""
+    google_ads_login_customer_id: str = ""
+    google_ads_client_id: str = ""
+    google_ads_client_secret: str = ""
+    google_ads_refresh_token: str = ""
+    google_ads_api_version: str = "v26"
     # Extra comma-separated addresses never sent blog broadcast emails (on top of the built-in list).
     email_broadcast_exclude: str | None = Field(None, env="EMAIL_BROADCAST_EXCLUDE")
 

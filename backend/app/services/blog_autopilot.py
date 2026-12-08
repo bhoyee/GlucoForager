@@ -21,10 +21,12 @@ from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from ..core.config import settings
+from ..models.app_setting import AppSetting
 from ..models.blog_post import BlogPost
 from ..models.blog_topic import BlogTopic
 from .blog_keyword_research import Candidate, autocomplete_questions, diverse, is_relevant, overlaps, research, topic_key
 from .blog_search_console import load_export
+from .google_keyword_volume import keyword_volume
 from .html_sanitizer import RICH_CONTENT_ALLOWED_ATTRS, RICH_CONTENT_ALLOWED_TAGS, sanitize_html
 
 logger = logging.getLogger(__name__)
@@ -32,6 +34,7 @@ logger = logging.getLogger(__name__)
 AUTHOR_NAME = "GlucoForager Team"
 RESERVES_PER_WEEK = 3
 MIN_WORDS = 350
+DAILY_DRAFTS_KEY = "blog_autopilot_daily_drafts"
 
 # December 2026 Search Console review: practical breakfast, meal plan and carb
 # queries already earn impressions for GlucoForager.
@@ -66,8 +69,20 @@ def week_monday(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
-def draft_weekdays() -> tuple[int, ...]:
-    return tuple(range(7)) if settings.blog_autopilot_daily_drafts else (0, 2, 4)
+def daily_drafts_enabled(db: Session) -> bool:
+    row = db.get(AppSetting, DAILY_DRAFTS_KEY)
+    return row.value == "1" if row else settings.blog_autopilot_daily_drafts
+
+
+def set_daily_drafts(db: Session, enabled: bool) -> None:
+    row = db.get(AppSetting, DAILY_DRAFTS_KEY) or AppSetting(key=DAILY_DRAFTS_KEY)
+    row.value = "1" if enabled else "0"
+    db.add(row)
+    db.commit()
+
+
+def draft_weekdays(db: Session) -> tuple[int, ...]:
+    return tuple(range(7)) if daily_drafts_enabled(db) else (0, 2, 4)
 
 
 def planning_week(today: date) -> date:
@@ -115,6 +130,9 @@ def reason_text(signals: dict) -> str:
     parts = []
     if metrics := signals.get("search_console"):
         parts.append(f"Search Console: {metrics['name']} ({metrics['clicks']:,} clicks, {metrics['impressions']:,} impressions)")
+    if volumes := signals.get("google_monthly_searches"):
+        market_totals = ", ".join(f"{market} {volume:,}" for market, volume in volumes.items())
+        parts.append(f"Google estimated monthly searches: {market_totals}")
     countries = "+".join(c.upper().replace("GB", "UK") for c in signals.get("countries") or [])
     engines = "+".join(e.title() for e in signals.get("engines") or [])
     if countries:
@@ -164,7 +182,13 @@ def choose_topics(candidates: list[Candidate], existing_titles: list[str], count
     """AI editor picks a varied, safe set from the top candidates; falls back to pure score order."""
     ranked = sorted(
         candidates,
-        key=lambda c: (bool(c.search_console), _topic_priority(c), (c.search_console or {}).get("impressions", 0), c.score),
+        key=lambda c: (
+            bool(c.search_console),
+            _topic_priority(c),
+            (c.search_console or {}).get("impressions", 0),
+            sum(c.google_monthly_searches.values()),
+            c.score,
+        ),
         reverse=True,
     )
     shortlist = diverse([c for c in ranked if _topic_priority(c)], 30)
@@ -184,7 +208,8 @@ Rules:
 - Prioritize practical breakfast, meal planning, carb counting, and recipe searches. Pick topics where a reader
   needs meal ideas, a useful comparison, recipe examples, or a planning task GlucoForager can help with.
 - Favor Search Console evidence when it supports a distinct article. It measures this site's visibility.
-- The signal score combines discovery and optional Bing volume. It is not Google volume or a ranking forecast.
+- Prefer Google monthly estimates when comparing demand for similarly relevant topics. Keep Bing estimates
+  separate. The discovery score alone is not search volume or a ranking forecast.
 - Skip ingredient yes/no questions unless the actual search calls for a practical cooking or planning task.
 - Skip topics where an existing article already serves the same intent. Leave the slot empty if no distinct
   article is justified. Existing posts: {json.dumps(existing_titles)}
@@ -215,9 +240,9 @@ Candidates:
     return picks[:count]
 
 
-def plan_week(db: Session, *, today: date | None = None, force: bool = False) -> list[BlogTopic]:
+def plan_week(db: Session, *, today: date | None = None, force: bool = False, week_of: date | None = None) -> list[BlogTopic]:
     today = today or date.today()
-    week_of = planning_week(today)
+    week_of = week_of or planning_week(today)
     existing = db.query(BlogTopic).filter(BlogTopic.week_of == week_of).order_by(BlogTopic.id).all()
     if existing and not force:
         return existing
@@ -232,13 +257,23 @@ def plan_week(db: Session, *, today: date | None = None, force: bool = False) ->
     covered = covered_keys(db)
     candidates = research(covered_keys=covered, recipe_names=recipe_names, today=today)
     candidates = add_search_console_candidates(candidates, load_export(db), covered)
+    candidates_to_measure = sorted(
+        (candidate for candidate in candidates if _topic_priority(candidate)),
+        key=lambda candidate: (bool(candidate.search_console), _topic_priority(candidate), candidate.score),
+        reverse=True,
+    )[:60]
+    if candidates_to_measure:
+        with httpx.Client(timeout=15) as client:
+            volumes = keyword_volume(client, [candidate.keyword for candidate in candidates_to_measure])
+        for candidate in candidates_to_measure:
+            candidate.google_monthly_searches = volumes.get(candidate.keyword.casefold().strip(), {})
     if not candidates:
         db.commit()
         logger.warning("Blog autopilot: research returned no candidates for week %s", week_of)
         return []
 
     titles = [t for (t,) in db.query(BlogPost.title).all() if t]
-    draft_days = draft_weekdays()
+    draft_days = draft_weekdays(db)
     picks = choose_topics(candidates, titles, len(draft_days) + RESERVES_PER_WEEK)
     taken = {t.planned_for for t in existing if t.status not in {"planned", "reserve"} and t.planned_for}
     days = [week_of + timedelta(days=d) for d in draft_days]
@@ -593,8 +628,11 @@ def run_draft_day_job() -> None:
     db = SessionLocal()
     try:
         today = date.today()
-        if not db.query(BlogTopic.id).filter(BlogTopic.week_of == week_monday(today)).first():
-            plan_week(db, today=today)  # the Sunday run was missed (e.g. a restart): plan now
+        if today.weekday() not in draft_weekdays(db):
+            return
+        week_of = week_monday(today)
+        if not db.query(BlogTopic.id).filter(BlogTopic.week_of == week_of).first():
+            plan_week(db, today=today, week_of=week_of)
         topic = claim_topic(db, today=today)
         if topic:
             draft_topic(db, topic)
