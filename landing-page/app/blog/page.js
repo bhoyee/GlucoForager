@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import Footer from '../../components/Footer';
 import ScrollControls from '../../components/ScrollControls';
 import BlogTopBar from '../../components/BlogTopBar';
@@ -9,7 +10,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8010';
 const API_BASE = API_URL.replace(/\/+$/, '');
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.glucoforager.com').replace(/\/+$/, '');
 
-export const metadata = {
+const metadata = {
   title: 'GlucoForager Blog',
   description: 'Diabetes-friendly cooking tips, low-glycemic recipes, and product updates from GlucoForager.',
   alternates: { canonical: '/blog' },
@@ -28,6 +29,23 @@ export const metadata = {
   },
 };
 
+function blogPageNumber(value) {
+  const page = Number(value);
+  return Number.isSafeInteger(page) && page > 0 ? page : 1;
+}
+
+export function generateMetadata({ searchParams }) {
+  const page = blogPageNumber(searchParams?.page);
+  if (page === 1) return metadata;
+  const url = `/blog?page=${page}`;
+  return {
+    ...metadata,
+    title: `GlucoForager Blog | Page ${page}`,
+    alternates: { canonical: url },
+    openGraph: { ...metadata.openGraph, url },
+  };
+}
+
 const stripHtml = (value) => String(value || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
 
 const resolveImageUrl = (value) => {
@@ -39,14 +57,14 @@ const resolveImageUrl = (value) => {
 };
 
 export default async function BlogIndexPage({ searchParams }) {
-  const page = Math.max(1, Number(searchParams?.page || 1));
+  const page = blogPageNumber(searchParams?.page);
   const pageSize = 12;
 
   let data = { items: [], total: 0 };
   let unavailable = false;
   try {
-    const response = await fetch(`${API_URL}/api/blog/posts?page=${page}&page_size=${pageSize}`, {
-      next: { revalidate: 10 },
+    const response = await fetch(`${API_BASE}/api/blog/posts?page=${page}&page_size=${pageSize}`, {
+      cache: 'no-store',
     });
     if (!response.ok) throw new Error('Request failed');
     data = await response.json();
@@ -57,6 +75,7 @@ export default async function BlogIndexPage({ searchParams }) {
   const items = Array.isArray(data?.items) ? data.items : [];
   const total = Number(data?.total || 0);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  if (!unavailable && page > totalPages) notFound();
 
   const jsonLd = {
     '@context': 'https://schema.org',

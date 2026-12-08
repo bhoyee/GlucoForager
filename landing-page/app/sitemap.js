@@ -1,4 +1,6 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8010';
+const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8010').replace(/\/+$/, '');
+
+export const revalidate = 60;
 
 export default async function sitemap() {
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.glucoforager.com').replace(/\/+$/, '');
@@ -27,21 +29,22 @@ export default async function sitemap() {
 
   try {
     const pageSize = 50;
-    const maxPages = 4; // keep sitemap generation fast
-    const blogEntries = [];
+    const blogEntries = new Map();
+    let pageCount = 1;
 
-    for (let page = 1; page <= maxPages; page += 1) {
+    for (let page = 1; page <= pageCount; page += 1) {
       const response = await fetch(`${API_URL}/api/blog/posts?page=${page}&page_size=${pageSize}`, {
-        next: { revalidate: 300 },
+        next: { revalidate: 60 },
       });
       if (!response.ok) break;
       const data = await response.json();
+      if (page === 1) pageCount = Math.max(1, Math.ceil(data.total / pageSize));
       const items = Array.isArray(data?.items) ? data.items : [];
       if (!items.length) break;
 
       for (const post of items) {
         if (!post?.slug) continue;
-        blogEntries.push({
+        blogEntries.set(post.slug, {
           url: `${siteUrl}/blog/${post.slug}`,
           lastModified: post?.published_at ? new Date(post.published_at) : now,
           changeFrequency: 'monthly',
@@ -71,7 +74,7 @@ export default async function sitemap() {
       // Recipes are optional in the sitemap; never fail the whole sitemap over them.
     }
 
-    return [...staticEntries, ...blogEntries, ...recipeEntries];
+    return [...staticEntries, ...blogEntries.values(), ...recipeEntries];
   } catch {
     return staticEntries;
   }
