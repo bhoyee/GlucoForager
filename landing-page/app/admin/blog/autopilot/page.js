@@ -22,7 +22,7 @@ function Signals({ s }) {
   const bits = [];
   if (s.search_console) {
     const { name, clicks, impressions, position } = s.search_console;
-    bits.push(`Search Console: ${name} (${clicks} clicks, ${impressions} impressions, position ${position})`);
+    bits.push(`Existing site performance for ${name} (${clicks} clicks, ${impressions} impressions, position ${position})`);
   }
   if (s.countries?.length) bits.push(s.countries.map((c) => (c === 'gb' ? 'UK' : c.toUpperCase())).join(' + '));
   if (s.engines?.length) bits.push(s.engines.map((e) => e[0].toUpperCase() + e.slice(1)).join(' + ') + ' discovery');
@@ -34,6 +34,26 @@ function Signals({ s }) {
   if (s.recipe_matches) bits.push(`${s.recipe_matches} potential recipe matches`);
   if (s.seasonal) bits.push('seasonal');
   return <div style={{ color: '#6b7280', fontSize: 13 }}>{bits.join(' · ')}</div>;
+}
+
+function Opportunity({ value }) {
+  if (!value) return null;
+  const { score, provisional, points, recommendation, existing_page: existingPage } = value;
+  return (
+    <div style={{ margin: '8px 0', fontSize: 13 }}>
+      <strong>{score == null ? 'Opportunity score pending Google data' : `Opportunity score ${score}/100`}</strong>
+      {score != null && provisional ? <span> · Partial Google data</span> : null}
+      <div>{recommendation}</div>
+      {existingPage ? <Link href={`/admin/blog/${existingPage.id}`}>{existingPage.title}</Link> : null}
+      {score != null ? (
+        <details>
+          <summary>How this was scored</summary>
+          <div>Google demand {points.google}/40 · Site visibility {points.site}/30 · Position opportunity {points.position}/10 · Fit with GlucoForager {points.fit}/20</div>
+          <div>This score helps prioritise editorial work. Missing signals earn zero points.</div>
+        </details>
+      ) : null}
+    </div>
+  );
 }
 
 export default function BlogAutopilotPage() {
@@ -261,6 +281,7 @@ export default function BlogAutopilotPage() {
                       <td>
                         <strong>{t.post?.title || t.title_idea || t.keyword}</strong>
                         <div style={{ color: '#0f766e', fontSize: 13 }}>Keyword: {t.keyword}</div>
+                        <Opportunity value={t.opportunity} />
                         <Signals s={t.signals || {}} />
                         <div style={{ fontSize: 13 }}>
                           {['US', 'GB'].map((region) => (

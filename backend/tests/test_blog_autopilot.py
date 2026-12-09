@@ -60,6 +60,20 @@ class BingStatsTest(unittest.TestCase):
 
 
 class PlanningTest(unittest.TestCase):
+    def test_opportunity_score_explains_google_evidence_and_existing_coverage(self):
+        topic = blog_autopilot.BlogTopic(keyword="insulin resistance breakfast ideas")
+        self.assertIsNone(blog_autopilot.topic_opportunity(topic)["score"])
+        topic.signals = {"search_console": {"impressions": 267, "position": 6.72}}
+        partial = blog_autopilot.topic_opportunity(topic)
+        self.assertTrue(partial["provisional"])
+        self.assertEqual(partial["recommendation"], "Check the ranking page before publishing")
+        topic.signals["google_monthly_searches"] = {"US": 170, "UK": 30}
+        result = blog_autopilot.topic_opportunity(topic, {"id": 9, "title": "Existing breakfast guide"})
+        self.assertFalse(result["provisional"])
+        self.assertEqual(result["score"], 77)
+        self.assertEqual(result["score"], sum(result["points"].values()))
+        self.assertEqual(result["recommendation"], "Review matching published post")
+
     def test_paused_schedule_does_not_research_or_draft(self):
         with mock.patch("app.database.SessionLocal"), mock.patch.object(
             blog_autopilot, "schedule_enabled", return_value=False

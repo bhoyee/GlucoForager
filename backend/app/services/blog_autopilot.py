@@ -11,6 +11,7 @@ from __future__ import annotations
 import html as _html
 import json
 import logging
+import math
 import re
 from datetime import date, datetime, timedelta
 from urllib.parse import urlparse
@@ -167,11 +168,43 @@ def reason_text(signals: dict) -> str:
 
 
 def _topic_priority(candidate: Candidate) -> int:
-    if any(MEAL_INTENT.search(phrase) for phrase in [candidate.keyword, *candidate.phrases]):
+    return _topic_fit([candidate.keyword, *candidate.phrases])
+
+
+def _topic_fit(phrases: list[str]) -> int:
+    if any(MEAL_INTENT.search(phrase) for phrase in phrases):
         return 2
-    if any(RECIPE_INTENT.search(phrase) for phrase in [candidate.keyword, *candidate.phrases]):
+    if any(RECIPE_INTENT.search(phrase) for phrase in phrases):
         return 1
     return 0
+
+
+def topic_opportunity(topic: BlogTopic, existing_page: dict | None = None) -> dict:
+    signals = topic.signals or {}
+    google = signals.get("google_monthly_searches") or {}
+    site = signals.get("search_console") or {}
+    fit = _topic_fit([topic.keyword, *(topic.related or [])])
+    google_points = round(40 * min(1, math.log1p(sum(google.values())) / math.log1p(10_000)))
+    site_points = round(30 * min(1, math.log1p(site.get("impressions", 0)) / math.log1p(1_000)))
+    position = site.get("position")
+    position_points = 10 if position is not None and 4 <= position <= 15 else 0
+    if existing_page and existing_page["id"] == topic.post_id:
+        recommendation = "Measure the published post in Search Console"
+    elif existing_page:
+        recommendation = "Review matching published post"
+    elif site.get("impressions"):
+        recommendation = "Check the ranking page before publishing"
+    elif google and fit:
+        recommendation = "Review distinct draft and app next step"
+    else:
+        recommendation = "Gather more Google evidence"
+    return {
+        "score": google_points + site_points + position_points + 10 * fit if google or site else None,
+        "provisional": not {"US", "UK"} <= google.keys() or not site,
+        "points": {"google": google_points, "site": site_points, "position": position_points, "fit": 10 * fit},
+        "recommendation": recommendation,
+        "existing_page": existing_page,
+    }
 
 
 def add_search_console_candidates(candidates: list[Candidate], snapshot: dict, covered: list[str]) -> list[Candidate]:
