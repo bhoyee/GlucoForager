@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from datetime import datetime, timezone
 from math import ceil
 
 import httpx
@@ -18,6 +19,7 @@ from ...models.admin_user import AdminUser
 from ...models.blog_post import BlogPost
 from ...models.blog_topic import BlogTopic
 from ...services import blog_autopilot
+from ...services.blog_keyword_research import topic_key
 from ...services.google_keyword_volume import configured as google_volume_configured
 from ...services.google_keyword_volume import keyword_volume
 from ...services.blog_search_console import MAX_UPLOAD, load_export, read_export, refresh_opportunities, save_export
@@ -28,7 +30,7 @@ logger = logging.getLogger(__name__)
 _RUNNING: dict[str, bool] = {"plan": False}
 
 
-def _topic(t: BlogTopic, posts: dict[int, BlogPost]) -> dict:
+def _topic(t: BlogTopic, posts: dict[int, BlogPost], published: dict[str, dict]) -> dict:
     post = posts.get(t.post_id) if t.post_id else None
     return {
         "id": t.id,
@@ -39,6 +41,7 @@ def _topic(t: BlogTopic, posts: dict[int, BlogPost]) -> dict:
         "reason": t.reason,
         "score": t.score,
         "signals": t.signals or {},
+        "opportunity": blog_autopilot.topic_opportunity(t, published.get(topic_key(t.keyword))),
         "questions": t.questions or [],
         "related": (t.related or [])[:10],
         "status": t.status,
@@ -68,6 +71,18 @@ def autopilot_overview(
     )
     post_ids = [t.post_id for t in topics if t.post_id]
     posts = {p.id: p for p in db.query(BlogPost).filter(BlogPost.id.in_(post_ids)).all()} if post_ids else {}
+    keys = {topic_key(t.keyword) for t in topics} - {""}
+    published = {}
+    if keys:
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        live_posts = (
+            db.query(BlogPost.id, BlogPost.title, BlogPost.focus_keyword)
+            .filter(BlogPost.status == "published", (BlogPost.published_at.is_(None) | (BlogPost.published_at <= now)))
+            .order_by(BlogPost.published_at.desc().nulls_last(), BlogPost.id.desc())
+        )
+        for post_id, title, keyword in live_posts:
+            for key in {topic_key(title or ""), topic_key(keyword or "")} & keys:
+                published.setdefault(key, {"id": post_id, "title": title})
     snapshot = load_export(db)
     return {
         "enabled": blog_autopilot.schedule_enabled(db),
@@ -85,7 +100,7 @@ def autopilot_overview(
             "query_count": len(snapshot.get("queries", [])),
             "refreshes": refresh_opportunities(snapshot),
         },
-        "topics": [_topic(t, posts) for t in topics],
+        "topics": [_topic(t, posts, published) for t in topics],
     }
 
 

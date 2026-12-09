@@ -742,26 +742,26 @@ def _blog_post_email(
         </td></tr>"""
 
     lead_html = (
-        f'<p style="margin:0 0 16px 0; font-size:18px; line-height:28px; color:#0f172a; font-weight:600;">{esc(teaser["lead"])}</p>'
+        f'<p style="margin:0 0 12px; font-size:15px; line-height:23px; color:#0f172a; font-weight:600;">{esc(teaser["lead"])}</p>'
         if teaser["lead"]
         else ""
     )
     paragraphs_html = "".join(
-        f'<p style="margin:0 0 16px 0; font-size:16px; line-height:26px; color:#334155;">{esc(p)}</p>'
+        f'<p style="margin:0 0 12px; font-size:14px; line-height:22px; color:#334155;">{esc(p)}</p>'
         for p in teaser["paragraphs"]
     )
     headings_html = ""
     if teaser["headings"]:
         items = "".join(
-            f"""<tr><td width="24" valign="top" style="padding:4px 0; color:#0d9488; font-size:15px; line-height:24px; font-weight:700;">&#10003;</td>
-              <td style="padding:4px 0; font-size:15px; line-height:24px; color:#0f172a;">{esc(h)}</td></tr>"""
+            f"""<tr><td width="20" valign="top" style="padding:3px 0; color:#0f766e; font-size:13px; line-height:20px; font-weight:700;">&#10003;</td>
+              <td style="padding:3px 0; font-size:13px; line-height:20px; color:#0f172a;">{esc(h)}</td></tr>"""
             for h in teaser["headings"]
         )
         headings_html = f"""
-        <tr><td style="padding:8px 32px 0 32px;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f0fdfa; border:1px solid #ccfbf1; border-radius:12px;">
-            <tr><td style="padding:18px 20px;">
-              <p style="margin:0 0 8px 0; font-size:12px; letter-spacing:1.2px; text-transform:uppercase; font-weight:700; color:#0f766e;">In this article</p>
+        <tr><td class="blog-email-inset" style="padding:4px 24px 0;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f0fdfa; border:1px solid #ccfbf1; border-radius:8px;">
+            <tr><td style="padding:12px 14px;">
+              <p style="margin:0 0 5px; font-size:13px; line-height:19px; font-weight:700; color:#0f766e;">In this article</p>
               <table role="presentation" cellpadding="0" cellspacing="0">{items}</table>
             </td></tr>
           </table>
@@ -775,54 +775,60 @@ def _blog_post_email(
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="x-apple-disable-message-reformatting" />
   <title>{esc(title)}</title>
+  <style>
+    @media only screen and (max-width: 480px) {{
+      .blog-email-outer {{ padding:12px 8px !important; }}
+      .blog-email-inset {{ padding-left:16px !important; padding-right:16px !important; }}
+      .blog-email-title {{ font-size:20px !important; line-height:26px !important; }}
+    }}
+  </style>
 </head>
 <body style="margin:0; padding:0; background:#eef2f5; -webkit-text-size-adjust:100%;">
   <div style="display:none; max-height:0; overflow:hidden; opacity:0; color:#eef2f5;">{preheader}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#eef2f5;">
-    <tr><td align="center" style="padding:24px 12px;">
+    <tr><td align="center" class="blog-email-outer" style="padding:20px 12px;">
       <table role="presentation" width="600" cellpadding="0" cellspacing="0"
         style="width:100%; max-width:600px; background:#ffffff; border-radius:16px; overflow:hidden; font-family:Helvetica, Arial, sans-serif;">
 
-        <tr><td style="padding:16px 32px; background:#0f766e;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-            <td valign="middle">
-              <a href="{site}" target="_blank" style="text-decoration:none;">
-                <img src="{site}/images/logo.png" width="32" height="32" alt="" style="display:inline-block; vertical-align:middle; border-radius:8px; background:#ffffff; border:0;" />
-                <span style="display:inline-block; vertical-align:middle; margin-left:8px; font-size:18px; font-weight:700; color:#ffffff;">GlucoForager</span>
-              </a>
+        <tr><td class="blog-email-inset" style="padding:12px 24px; background:#0f766e;">
+          <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+            <td valign="middle" width="26"><a href="{site}" target="_blank" aria-label="GlucoForager home">
+              <img src="{site}/images/logo.png" width="26" height="26" alt="" style="display:block; border-radius:6px; background:#ffffff; border:0;" />
+            </a></td>
+            <td valign="middle" style="padding-left:8px; white-space:nowrap;">
+              <a href="{site}" target="_blank" style="font-size:15px; line-height:20px; font-weight:700; color:#ffffff; text-decoration:none;">GlucoForager</a>
             </td>
-            <td align="right" valign="middle" style="font-size:12px; color:#ccfbf1; letter-spacing:1px; text-transform:uppercase;">The Blog</td>
           </tr></table>
         </td></tr>
         {image_row}
 
-        <tr><td style="padding:28px 32px 4px 32px;">
-          <p style="margin:0 0 10px 0; font-size:12px; letter-spacing:1.2px; text-transform:uppercase; font-weight:700; color:#0d9488;">New article</p>
-          <h1 style="margin:0 0 10px 0; font-size:28px; line-height:36px; font-weight:800; color:#0f172a;">
+        <tr><td class="blog-email-inset" style="padding:20px 24px 2px;">
+          <p style="margin:0 0 6px; font-size:12px; line-height:17px; font-weight:700; color:#0f766e;">New article</p>
+          <h1 class="blog-email-title" style="margin:0 0 7px; font-size:22px; line-height:29px; font-weight:700; color:#0f172a; overflow-wrap:anywhere;">
             <a href="{url}" target="_blank" style="color:#0f172a; text-decoration:none;">{esc(title)}</a>
           </h1>
-          <p style="margin:0 0 22px 0; font-size:13px; color:#64748b;">{byline}</p>
+          <p style="margin:0 0 14px; font-size:12px; line-height:18px; color:#64748b;">{byline}</p>
           {lead_html}
           {paragraphs_html}
         </td></tr>
         {headings_html}
 
-        <tr><td align="center" style="padding:28px 32px 8px 32px;">
+        <tr><td align="center" class="blog-email-inset" style="padding:20px 24px 6px;">
           <table role="presentation" cellpadding="0" cellspacing="0"><tr>
             <td align="center" style="border-radius:999px; background:#0d9488;">
               <a href="{url}" target="_blank"
-                style="display:inline-block; padding:15px 34px; font-size:16px; font-weight:700; color:#ffffff; text-decoration:none; border-radius:999px;">
+                style="display:inline-block; padding:12px 24px; font-size:14px; line-height:20px; font-weight:700; color:#ffffff; text-decoration:none; border-radius:999px;">
                 Continue reading &rarr;
               </a>
             </td>
           </tr></table>
         </td></tr>
 
-        <tr><td style="padding:24px 32px 8px 32px;">
+        <tr><td class="blog-email-inset" style="padding:18px 24px 10px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e2e8f0;"><tr>
-            <td style="padding:22px 0 0 0;">
-              <p style="margin:0 0 6px 0; font-size:16px; font-weight:700; color:#0f172a;">Put it into practice with GlucoForager</p>
-              <p style="margin:0 0 12px 0; font-size:14px; line-height:22px; color:#475569;">
+            <td style="padding:14px 0 0;">
+              <p style="margin:0 0 5px; font-size:14px; line-height:20px; font-weight:700; color:#0f172a;">Put it into practice with GlucoForager</p>
+              <p style="margin:0 0 8px; font-size:13px; line-height:20px; color:#475569;">
                 Snap the food you already have and get diabetes-friendly recipes with carbs per serving,
                 smart swaps and a glucose log that shows how meals affect you.
               </p>
@@ -833,7 +839,7 @@ def _blog_post_email(
           </tr></table>
         </td></tr>
 
-        <tr><td style="padding:24px 32px 28px 32px; background:#f8fafc; border-top:1px solid #e2e8f0;">
+        <tr><td class="blog-email-inset" style="padding:16px 24px 20px; background:#f8fafc; border-top:1px solid #e2e8f0;">
           <p style="margin:0 0 8px 0; font-size:13px; font-weight:700; color:#0f172a;">GlucoForager</p>
           <p style="margin:0 0 12px 0; font-size:12px; line-height:18px; color:#64748b;">
             Diabetes-friendly recipes, meal ideas and blood sugar insights.<br/>
