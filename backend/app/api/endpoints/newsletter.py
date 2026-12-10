@@ -9,6 +9,7 @@ from ...services.newsletter_tokens import verify_unsubscribe_token
 from ...database import get_db
 from ...models.newsletter_signup import NewsletterSignup
 from ...services.cache_service import CacheService
+from ...services.email_tracking import record_unsubscribe
 from ...services.email_service import send_free_guide_email, send_newsletter_subscribed_email
 
 router = APIRouter(prefix="/newsletter", tags=["newsletter"])
@@ -144,6 +145,7 @@ def unsubscribe(token: str, db: Session = Depends(get_db)):
     if subscriber.status != "unsubscribed":
         subscriber.status = "unsubscribed"
         db.commit()
+        record_unsubscribe(db, subscriber.email)
         return {"ok": True, "unsubscribed": True}
 
     return {"ok": True, "unsubscribed": False, "already": True}

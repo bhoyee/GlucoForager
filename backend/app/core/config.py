@@ -137,6 +137,11 @@ class Settings(BaseSettings):
     admin_bootstrap_token: str | None = Field(None, env="ADMIN_BOOTSTRAP_TOKEN")
     site_url: str = Field("https://www.glucoforager.com", env="SITE_URL")
     staff_portal_url: str | None = Field(None, env="STAFF_PORTAL_URL")
+    # Blog, newsletter and user emails sent per day in total. Resend's free plan allows 100 a
+    # day; the rest is kept for password codes, welcome emails and other automatic messages.
+    campaign_emails_per_day: int = Field(70, env="CAMPAIGN_EMAILS_PER_DAY")
+    # Public address of this API, used for the links inside campaign emails.
+    api_public_url: str = Field("https://api.glucoforager.com", env="API_PUBLIC_URL")
 
     # Push notifications (Expo push gateway)
     expo_push_access_token: str | None = Field(None, env="EXPO_PUSH_ACCESS_TOKEN")

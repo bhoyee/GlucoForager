@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from ...core.config import settings
 from ...database import get_db
 from ...models.dunning_email_log import DunningEmailLog
+from ...services.email_tracking import record_resend_event
 
 router = APIRouter(prefix="/webhooks/resend", tags=["webhooks-resend"])
 logger = logging.getLogger("glucoforager.webhooks.resend")
@@ -18,6 +19,15 @@ logger = logging.getLogger("glucoforager.webhooks.resend")
 # not a simple bearer token like RevenueCat's - see
 # https://resend.com/docs/dashboard/webhooks/verify-webhooks-requests
 TRACKED_EVENT_TYPES = {"email.opened", "email.clicked"}
+# Delivery outcomes for campaign emails. Their opens/clicks are recorded by our own links
+# (see services/email_tracking.py), not by Resend.
+DELIVERY_EVENT_TYPES = {
+    "email.delivered",
+    "email.bounced",
+    "email.complained",
+    "email.failed",
+    "email.suppressed",
+}
 
 
 def _verify_svix_signature(*, secret: str, svix_id: str, svix_timestamp: str, svix_signature: str, body: bytes) -> bool:
@@ -63,14 +73,17 @@ async def resend_webhook(
 
     payload = await request.json()
     event_type = payload.get("type")
-    if event_type not in TRACKED_EVENT_TYPES:
-        # Not an error - delivered/bounced/complained/etc. just aren't tracked here.
+    if event_type not in TRACKED_EVENT_TYPES | DELIVERY_EVENT_TYPES:
+        # Not an error - sent/delayed/etc. just aren't tracked here.
         return {"ok": True, "handled": False}
 
     data = payload.get("data") or {}
     email_id = data.get("email_id")
     if not email_id:
         return {"ok": True, "handled": False}
+
+    if event_type in DELIVERY_EVENT_TYPES:
+        return {"ok": True, "handled": record_resend_event(db, email_id, event_type, data)}
 
     log_row = db.query(DunningEmailLog).filter(DunningEmailLog.resend_email_id == email_id).first()
     if not log_row:

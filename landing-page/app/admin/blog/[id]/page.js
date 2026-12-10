@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import BlogPostForm from '../BlogPostForm';
+import PostEmailStats from '../PostEmailStats';
 import { confirmDialog } from '../../ui/ConfirmDialog';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8010';
@@ -54,6 +55,7 @@ const toApiPayload = (form) => {
     author_name: form.author_name || null,
     published_at: publishedAt,
     notify_newsletter: !!form.notify_newsletter,
+    notify_all_users: !!form.notify_all_users,
   };
 };
 
@@ -157,6 +159,16 @@ export default function AdminEditBlogPostPage() {
       router.push('/admin');
       return;
     }
+    if (
+      form.notify_all_users &&
+      !(await confirmDialog({
+        title: 'Email all app users?',
+        message: 'This post will be emailed to every app user who has not unsubscribed, in daily batches. It can only be sent once per post.',
+        confirmLabel: 'Email all users',
+        tone: 'warning',
+      }))
+    )
+      return;
     setIsSubmitting(true);
     setMessage('');
     try {
@@ -250,6 +262,8 @@ export default function AdminEditBlogPostPage() {
             submitLabel="Save"
             readOnly={readOnly}
           />
+
+          <PostEmailStats postId={postId} token={token} />
 
           <div className="rounded-2xl border border-gray-200 bg-white p-4 mt-6">
             <h3 className="text-base font-extrabold text-gray-900">Audit trail</h3>

@@ -217,7 +217,7 @@ def get_current_admin(
             required = "system.read"
         elif subpath.startswith("ai") or subpath.startswith("revenuecat"):
             required = "system.read"
-        elif subpath.startswith("email-campaigns"):
+        elif subpath.startswith("email-campaigns") or subpath.startswith("email-performance"):
             required = "email.send"
         elif subpath.startswith("mobile-logs") or subpath.startswith("system-logs"):
             required = "logs.read"

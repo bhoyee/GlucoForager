@@ -17,6 +17,10 @@ logger = logging.getLogger(__name__)
 RESEND_API_URL = "https://api.resend.com/emails"
 
 
+class EmailLimitReached(Exception):
+    """Resend refused the email because a sending limit is used up; it can go out later."""
+
+
 def _build_message(to_email: str, subject: str, html_body: str, reply_to: str | None = None) -> MIMEMultipart:
     msg = MIMEMultipart("alternative")
     msg["Subject"] = subject
@@ -28,7 +32,9 @@ def _build_message(to_email: str, subject: str, html_body: str, reply_to: str | 
     return msg
 
 
-def _send_resend_email(to_email: str, subject: str, html_body: str, reply_to: str | None = None) -> str | None:
+def _send_resend_email(
+    to_email: str, subject: str, html_body: str, reply_to: str | None = None, *, raise_on_limit: bool = False
+) -> str | None:
     """Returns Resend's id for this send (used to match a later open/click
     webhook back to it), or None if Resend wasn't used/failed."""
     if not settings.resend_api_key:
@@ -57,11 +63,15 @@ def _send_resend_email(to_email: str, subject: str, html_body: str, reply_to: st
                 response.status_code,
                 response.text[:200],
             )
+            if raise_on_limit and response.status_code == 429:
+                raise EmailLimitReached(response.text[:200])
             return None
         try:
             return response.json().get("id")
         except Exception:
             return None
+    except EmailLimitReached:
+        raise
     except Exception:
         logger.exception("Resend API request failed")
         return None
@@ -263,9 +273,23 @@ def send_premium_activated_email(to_email: str, full_name: str | None = None) ->
     logger.info("Sent premium activation email to %s", to_email)
 
 
-def send_newsletter_email(to_email: str, subject: str, html_body: str) -> None:
-    _send_email(to_email, subject, html_body)
+def _send_campaign_email(to_email: str, subject: str, html_body: str, delivery_id: int | None) -> str | None:
+    """delivery_id (an EmailDelivery row) turns on open/click tracking for this one email.
+    Raises EmailLimitReached when the provider's limit is used up, so it can be sent later."""
+    from .email_tracking import add_tracking
+
+    if delivery_id is None:
+        return _send_email(to_email, subject, html_body)
+    # No SMTP fallback: it gives no id, so the result could never be matched to the person.
+    return _send_resend_email(to_email, subject, add_tracking(html_body, delivery_id), raise_on_limit=True)
+
+
+def send_newsletter_email(
+    to_email: str, subject: str, html_body: str, *, delivery_id: int | None = None
+) -> str | None:
+    resend_id = _send_campaign_email(to_email, subject, html_body, delivery_id)
     logger.info("Sent newsletter email to %s", to_email)
+    return resend_id
 
 
 def send_staff_ticket_notification(
@@ -915,16 +939,22 @@ def render_blog_post_to_user_email(
     )
 
 
-def send_blog_post_newsletter_email(to_email: str, unsubscribe_url: str, **post) -> None:
+def send_blog_post_newsletter_email(
+    to_email: str, unsubscribe_url: str, *, delivery_id: int | None = None, **post
+) -> str | None:
     subject, html_body = render_blog_post_newsletter_email(unsubscribe_url=unsubscribe_url, **post)
-    _send_email(to_email, subject, html_body)
+    resend_id = _send_campaign_email(to_email, subject, html_body, delivery_id)
     logger.info("Sent blog post newsletter email to %s", to_email)
+    return resend_id
 
 
-def send_blog_post_to_user_email(to_email: str, user_id: int, **post) -> None:
+def send_blog_post_to_user_email(
+    to_email: str, user_id: int, *, delivery_id: int | None = None, **post
+) -> str | None:
     subject, html_body = render_blog_post_to_user_email(user_id=user_id, to_email=to_email, **post)
-    _send_email(to_email, subject, html_body)
+    resend_id = _send_campaign_email(to_email, subject, html_body, delivery_id)
     logger.info("Sent blog post user-broadcast email to %s", to_email)
+    return resend_id
 
 
 def _dunning_shell(*, to_email: str, user_id: int, heading: str, body_html: str) -> str:

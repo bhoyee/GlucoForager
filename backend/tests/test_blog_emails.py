@@ -66,7 +66,7 @@ class RecipientsTest(unittest.TestCase):
         cls.Session = sessionmaker(bind=cls.engine)
 
     def test_all_users_skips_unsubscribed_deleted_suspended_and_excluded(self):
-        from app.api.endpoints.admin_blog import _user_recipients
+        from app.services.campaign_queue import user_recipients
         from app.core.config import settings
         from app.models.user import User
 
@@ -87,7 +87,7 @@ class RecipientsTest(unittest.TestCase):
 
         excluded = f"be-excluded-{stamp}@example.com"
         with mock.patch.object(settings, "email_broadcast_exclude", excluded):
-            emails = {e for _, e in _user_recipients(db)}
+            emails = {e for _, e in user_recipients(db)}
         mine = {e.split("-")[1] for e in emails if e.endswith(f"-{stamp}@example.com")}
         self.assertEqual(mine, {"ok"})
         self.assertNotIn(excluded, emails)
