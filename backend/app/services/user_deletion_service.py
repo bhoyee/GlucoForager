@@ -6,13 +6,14 @@ from datetime import datetime, timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..database import SessionLocal
 from ..models.admin_push_send import AdminPushSendFailure
 from ..models.ai_job import AIJob
 from ..models.ai_request import AIRequest
+from ..models.email_delivery import EmailDelivery
 from ..models.favorite import Favorite
 from ..models.meal_plan import MealPlan
 from ..models.password_reset import PasswordResetToken
@@ -65,6 +66,10 @@ def hard_delete_user(db: Session, user: User) -> None:
     db.query(Subscription).filter(Subscription.user_id == user.id).delete(synchronize_session=False)
     db.query(SearchLog).filter(SearchLog.user_id == user.id).delete(synchronize_session=False)
     db.query(UserActivityEvent).filter(UserActivityEvent.user_id == user.id).delete(synchronize_session=False)
+    # Clicks go with their delivery (ON DELETE CASCADE).
+    db.query(EmailDelivery).filter(
+        or_(EmailDelivery.user_id == user.id, EmailDelivery.email == func.lower(user.email or ""))
+    ).delete(synchronize_session=False)
     db.delete(user)
 
 

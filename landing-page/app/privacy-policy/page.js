@@ -2,7 +2,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import Footer from '../../components/Footer';
 
-const LAST_UPDATED = 'October 20, 2026';
+const LAST_UPDATED = 'December 10, 2026';
 
 export default function PrivacyPolicy() {
   return (
@@ -87,6 +87,7 @@ export default function PrivacyPolicy() {
               <li>Push notification token, if you enable notifications</li>
               <li>Usage data (features used, time spent in app)</li>
               <li>App performance data (crash reports, errors)</li>
+              <li>Whether our blog, newsletter and update emails are delivered, opened and clicked, so we can send more of what people find useful. You can unsubscribe using the link in those emails</li>
             </ul>
 
             <h3 className="text-xl font-semibold text-gray-800 mb-3 mt-6">Country detection</h3>

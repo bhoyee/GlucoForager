@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from ...database import get_db
 from ...models.user import User
+from ...services.email_tracking import record_unsubscribe
 from ...services.user_email_tokens import verify_dunning_unsubscribe_token
 
 router = APIRouter(prefix="/dunning", tags=["dunning"])
@@ -36,6 +37,7 @@ def unsubscribe(token: str, db: Session = Depends(get_db)):
         user.dunning_opt_out = True
         db.add(user)
         db.commit()
+        record_unsubscribe(db, user.email)
         return {"ok": True, "unsubscribed": True}
 
     return {"ok": True, "unsubscribed": False, "already": True}

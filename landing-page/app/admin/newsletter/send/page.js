@@ -75,8 +75,10 @@ export default function AdminNewsletterSendPage() {
       const data = await response.json().catch(() => ({}));
       if (data?.queued) {
         const total = typeof data?.total === 'number' ? data.total : null;
-        const suffix = typeof total === 'number' ? ` (total ${total})` : '';
-        setMessage(`Broadcast queued${suffix}. Check history for progress.`);
+        const suffix = typeof total === 'number' ? ` for ${total} people` : '';
+        setMessage(
+          `Queued${suffix}. Up to ${data.daily_limit} campaign emails are sent a day; see Email Performance for progress.`
+        );
         return;
       }
       setMessage(`Sent (${data?.mode || mode}): ${data?.sent ?? 0}`);
@@ -144,7 +146,7 @@ export default function AdminNewsletterSendPage() {
         </button>
       </div>
       <p className="admin-help">
-        Note: broadcast sends run in the background. Check history for progress. Email sending requires your email
+        Note: broadcasts are sent in daily batches. See Email Performance for progress. Email sending requires your email
         provider credentials (Resend or SMTP) configured on the backend.
       </p>
     </div>

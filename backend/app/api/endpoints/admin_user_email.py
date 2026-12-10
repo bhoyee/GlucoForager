@@ -3,17 +3,17 @@ import logging
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import desc, func, or_
 from sqlalchemy.orm import Session
 
 from ..admin_dependencies import get_current_admin
 from ...core.config import settings
-from ...database import SessionLocal, get_db
+from ...database import get_db
 from ...models.admin_email_campaign import AdminEmailCampaign
 from ...models.admin_user import AdminUser
-from ...models.user import User
 from ...services.cache_service import CacheService
-from ...services.email_service import send_newsletter_email
+from ...services.email_service import EmailLimitReached, send_newsletter_email
+from ...services.campaign_queue import queue_campaign, send_waiting_emails
+from ...services.email_tracking import send_tracked
 
 router = APIRouter(prefix="/admin/user-email", tags=["admin-user-email"])
 cache = CacheService()
@@ -40,13 +40,23 @@ def _escape_html(value: str) -> str:
     )
 
 
-def _render_user_email_html(subject: str, body: str, body_html: bool = False) -> str:
+def _render_user_email_html(
+    subject: str, body: str, body_html: bool = False, unsubscribe_url: str | None = None
+) -> str:
     safe_subject = _escape_html(subject.strip())
     if body_html:
         safe_body = (body or "").strip()
     else:
         safe_body = _escape_html(body.strip()).replace("\n", "<br />")
     logo_url = f"{settings.site_url.rstrip('/')}/images/logo.png"
+    unsubscribe_block = ""
+    if unsubscribe_url:
+        unsubscribe_block = f"""
+          <p style="margin-top:10px; color:#6b7280; font-size:12px;">
+            You're receiving this because you have a GlucoForager account.
+            <a href="{_escape_html(unsubscribe_url)}" style="color:#0FB7A5;">Unsubscribe</a>
+          </p>
+        """
     timestamp = datetime.utcnow().strftime("%b %d, %Y %H:%M UTC")
     return f"""
     <html>
@@ -65,60 +75,11 @@ def _render_user_email_html(subject: str, body: str, body_html: bool = False) ->
             If you didn't expect this email, contact support at
             <a href="mailto:hello@glucoforager.com" style="color:#0FB7A5;">hello@glucoforager.com</a>.
           </p>
+          {unsubscribe_block}
         </div>
       </body>
     </html>
     """
-
-
-def _send_broadcast_user_email(
-    *,
-    campaign_id: int | None,
-    subject: str,
-    html_body: str,
-    emails: list[str],
-    admin_id: int | None = None,
-) -> None:
-    total = len(emails)
-    logger.info(
-        "User email broadcast start campaign_id=%s total=%s admin_id=%s",
-        campaign_id,
-        total,
-        admin_id,
-    )
-    sent = 0
-    db: Session | None = None
-    try:
-        if campaign_id is not None:
-            db = SessionLocal()
-
-        for idx, email in enumerate(emails, start=1):
-            try:
-                send_newsletter_email(email, subject, html_body)
-                sent += 1
-            except Exception:
-                logger.exception("User email broadcast send failed email=%s campaign_id=%s", email, campaign_id)
-
-            if db is not None and (idx % 25 == 0 or idx == total):
-                try:
-                    db.query(AdminEmailCampaign).filter(AdminEmailCampaign.id == campaign_id).update(
-                        {"sent_count": sent}
-                    )
-                    db.commit()
-                except Exception:
-                    logger.exception("User email broadcast progress update failed campaign_id=%s", campaign_id)
-                    db.rollback()
-
-        logger.info(
-            "User email broadcast complete campaign_id=%s sent=%s total=%s admin_id=%s",
-            campaign_id,
-            sent,
-            total,
-            admin_id,
-        )
-    finally:
-        if db is not None:
-            db.close()
 
 
 @router.post("/send", status_code=200, response_model=dict)
@@ -137,7 +98,13 @@ def send_user_email(
     if send_count > 6:
         raise HTTPException(status_code=429, detail="Too many sends. Please try again later.")
 
-    html_body = _render_user_email_html(payload.subject, payload.body, body_html=bool(payload.body_html))
+    # The test shows the broadcast footer; a one-to-one email doesn't need an unsubscribe link.
+    html_body = _render_user_email_html(
+        payload.subject,
+        payload.body,
+        body_html=bool(payload.body_html),
+        unsubscribe_url=None if mode == "single" else f"{settings.site_url.rstrip('/')}/unsubscribe",
+    )
 
     if mode == "test":
         if not payload.test_email:
@@ -164,37 +131,34 @@ def send_user_email(
         if not payload.recipient_email:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="recipient_email is required")
         recipient_email = str(payload.recipient_email).strip().lower()
-        send_newsletter_email(recipient_email, payload.subject.strip(), html_body)
-        db.add(
-            AdminEmailCampaign(
-                kind="user_email",
-                mode="single",
-                subject=payload.subject.strip(),
-                body=payload.body,
-                body_html=bool(payload.body_html),
-                recipient_email=recipient_email,
-                sent_count=1,
-                total_count=1,
-                created_by_admin_id=current_admin.id,
-            )
+        campaign = AdminEmailCampaign(
+            kind="user_email",
+            mode="single",
+            subject=payload.subject.strip(),
+            body=payload.body,
+            body_html=bool(payload.body_html),
+            recipient_email=recipient_email,
+            sent_count=1,
+            total_count=1,
+            created_by_admin_id=current_admin.id,
         )
+        db.add(campaign)
         db.commit()
+        db.refresh(campaign)
+        try:
+            send_tracked(
+                db,
+                campaign_id=campaign.id,
+                email=recipient_email,
+                send=lambda delivery_id: send_newsletter_email(
+                    recipient_email, payload.subject.strip(), html_body, delivery_id=delivery_id
+                ),
+            )
+        except EmailLimitReached:
+            raise HTTPException(
+                status_code=429, detail="Today's email limit is used up. Please send this again tomorrow."
+            ) from None
         return {"ok": True, "sent": 1, "mode": "single"}
-
-    recipients = (
-        db.query(User.email)
-        .filter(User.email.is_not(None))
-        .order_by(desc(User.created_at), desc(User.id))
-        .limit(2000)
-        .all()
-    )
-    emails = []
-    for (email,) in recipients:
-        normalized = (email or "").strip().lower()
-        if normalized:
-            emails.append(normalized)
-    # De-duplicate while preserving order (recent first)
-    emails = list(dict.fromkeys(emails))
 
     campaign = AdminEmailCampaign(
         kind="user_email",
@@ -202,34 +166,16 @@ def send_user_email(
         subject=payload.subject.strip(),
         body=payload.body,
         body_html=bool(payload.body_html),
-        sent_count=0,
-        total_count=len(emails),
         created_by_admin_id=current_admin.id,
     )
-    campaign_id: int | None = None
-    try:
-        db.add(campaign)
-        db.commit()
-        db.refresh(campaign)
-        campaign_id = campaign.id
-    except Exception:
-        logger.exception("User email broadcast: failed to persist campaign record")
-        db.rollback()
-
-    background_tasks.add_task(
-        _send_broadcast_user_email,
-        campaign_id=campaign_id,
-        subject=payload.subject.strip(),
-        html_body=html_body,
-        emails=emails,
-        admin_id=getattr(current_admin, "id", None),
-    )
-
+    total = queue_campaign(db, campaign)
+    background_tasks.add_task(send_waiting_emails)
     return {
         "ok": True,
         "queued": True,
-        "campaign_id": campaign_id,
+        "campaign_id": campaign.id,
         "mode": "broadcast",
         "sent": 0,
-        "total": len(emails),
+        "total": total,
+        "daily_limit": settings.campaign_emails_per_day,
     }

@@ -44,6 +44,8 @@ from .api.endpoints import (
     admin_user_activity,
     admin_user_email,
     admin_email_campaigns,
+    admin_email_performance,
+    email_tracking,
     app_public,
     app_challenge,
     app_recipe_checkins,
@@ -127,6 +129,7 @@ from .services.dunning_scheduler import start_dunning_scheduler
 from .services.welcome_week_scheduler import start_welcome_week_scheduler
 from .services.streak_nudge_scheduler import start_streak_nudge_scheduler
 from .services.blog_autopilot_scheduler import start_blog_autopilot_scheduler
+from .services.campaign_queue import start_campaign_queue_scheduler
 from .services.recipe_auto_generation_scheduler import start_recipe_auto_generation_scheduler
 from .services.user_activity_maintenance import start_user_activity_cleanup_scheduler
 from .services.user_deletion_service import start_soft_deleted_user_cleanup_scheduler
@@ -235,6 +238,11 @@ def _skip_rate_limit(request: Request) -> bool:
 
     # RevenueCat webhook should not be throttled by per-IP limits.
     if path.startswith("/api/revenuecat/webhook"):
+        return True
+
+    # Resend sends a burst of delivery events after a broadcast, and Gmail loads every
+    # recipient's images from a few shared IPs. Both are signed.
+    if path.startswith("/api/webhooks/resend") or path.startswith("/api/e/"):
         return True
 
     # Health checks.
@@ -394,6 +402,10 @@ def on_startup():
         start_blog_autopilot_scheduler()
     except Exception as exc:  # noqa: BLE001
         logger.warning("Blog autopilot scheduler start failed: %s", exc)
+    try:
+        start_campaign_queue_scheduler()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Campaign email queue scheduler start failed: %s", exc)
     try:
         # Only run the DB-backed in-process runner when configured.
         if (settings.ai_queue_backend or "db").strip().lower() == "db":
@@ -708,6 +720,8 @@ app.include_router(admin_revenuecat.router, prefix="/api")
 app.include_router(admin_user_activity.router, prefix="/api")
 app.include_router(admin_user_email.router, prefix="/api")
 app.include_router(admin_email_campaigns.router, prefix="/api")
+app.include_router(admin_email_performance.router, prefix="/api")
+app.include_router(email_tracking.router, prefix="/api")
 app.include_router(admin_push_campaigns.router, prefix="/api")
 app.include_router(app_public.router, prefix="/api")
 app.include_router(app_challenge.router, prefix="/api")

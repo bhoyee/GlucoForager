@@ -10,23 +10,20 @@ from sqlalchemy.orm import Session
 
 from ..admin_dependencies import get_current_admin, require_staff_permission
 from ...core.config import settings
+from .admin_email_performance import post_email_stats
 from ...database import get_db
-from ...database import SessionLocal
 from ...models.admin_email_campaign import AdminEmailCampaign
 from ...models.admin_user import AdminUser
 from ...models.staff_audit_log import StaffAuditLog
 from ...models.blog_comment import BlogComment
 from ...models.blog_post import BlogPost
-from ...models.newsletter_signup import NewsletterSignup
-from ...models.user import User
 from ...services.cache_service import CacheService
 from ...services.email_service import (
     render_blog_post_newsletter_email,
     render_blog_post_to_user_email,
-    send_blog_post_newsletter_email,
-    send_blog_post_to_user_email,
 )
 from ...services.html_sanitizer import RICH_CONTENT_ALLOWED_ATTRS, RICH_CONTENT_ALLOWED_TAGS, sanitize_html
+from ...services.campaign_queue import excluded_emails, newsletter_recipients, queue_campaign, send_waiting_emails, user_recipients
 from ...services.newsletter_tokens import make_unsubscribe_token
 from ...services.r2_storage_service import r2_upload_bytes
 from ...services.staff_rbac_service import StaffRBACService
@@ -135,136 +132,19 @@ def _unsubscribe_url(subscriber_id: int, email: str) -> str:
     return f"{base}/unsubscribe?token={token}"
 
 
-# Never emailed by blog broadcasts (subscribers or all users), whatever list they're on.
-# Empty by default; add addresses here or via EMAIL_BROADCAST_EXCLUDE.
-EXCLUDED_BROADCAST_EMAILS: set[str] = set()
-BROADCAST_LIMIT = 2000
-
-
-def _excluded_emails() -> set[str]:
-    extra = {e.strip().lower() for e in (settings.email_broadcast_exclude or "").split(",") if e.strip()}
-    return EXCLUDED_BROADCAST_EMAILS | extra
-
-
-def _newsletter_recipients(db: Session) -> list[tuple[int, str]]:
-    excluded = _excluded_emails()
-    rows = (
-        db.query(NewsletterSignup.id, NewsletterSignup.email)
-        .filter(NewsletterSignup.status == "subscribed")
-        .order_by(NewsletterSignup.id.asc())
-        .limit(BROADCAST_LIMIT)
-        .all()
+def _queue_blog_email(db: Session, post: BlogPost, *, kind: str, admin_id: int) -> None:
+    queue_campaign(
+        db,
+        AdminEmailCampaign(
+            kind=kind,
+            mode="broadcast",
+            subject=post.title[:160],
+            body=post.content,
+            body_html=True,
+            blog_post_id=post.id,
+            created_by_admin_id=admin_id,
+        ),
     )
-    return [(i, e) for i, e in rows if e and e.strip().lower() not in excluded]
-
-
-def _user_recipients(db: Session) -> list[tuple[int, str]]:
-    """App users who can receive a blog email: active accounts that haven't unsubscribed
-    from marketing emails, minus the always-excluded list, one email per address."""
-    excluded = _excluded_emails()
-    rows = (
-        db.query(User.id, User.email)
-        .filter(
-            User.email.is_not(None),
-            User.deleted_at.is_(None),
-            User.suspended_at.is_(None),
-            User.dunning_opt_out.is_(False),
-        )
-        .order_by(desc(User.created_at), desc(User.id))
-        .limit(BROADCAST_LIMIT)
-        .all()
-    )
-    seen: set[str] = set()
-    out = []
-    for user_id, email in rows:
-        normalized = str(email or "").strip().lower()
-        if not normalized or normalized in seen or normalized in excluded:
-            continue
-        seen.add(normalized)
-        out.append((user_id, normalized))
-    return out
-
-
-def _send_post_to_newsletter_task(post_id: int) -> None:
-    db = SessionLocal()
-    try:
-        post = db.query(BlogPost).filter(BlogPost.id == post_id).first()
-        if not post or post.status != "published":
-            return
-
-        recipients = _newsletter_recipients(db)
-        if not recipients:
-            post.newsletter_sent_at = _utcnow()
-            db.commit()
-            return
-
-        post_url = _post_url(post.slug)
-        for subscriber_id, email in recipients:
-            try:
-                send_blog_post_newsletter_email(
-                    to_email=email,
-                    post_title=post.title,
-                    post_excerpt=post.excerpt,
-                    post_url=post_url,
-                    image_url=post.image_url,
-                    post_content=post.content,
-                    author_name=post.author_name,
-                    unsubscribe_url=_unsubscribe_url(subscriber_id, email),
-                )
-            except Exception:
-                continue
-
-        post.newsletter_sent_at = _utcnow()
-        db.commit()
-    finally:
-        db.close()
-
-
-def _send_post_to_all_users_task(post_id: int, campaign_id: int | None) -> None:
-    db = SessionLocal()
-    try:
-        post = db.query(BlogPost).filter(BlogPost.id == post_id).first()
-        if not post or post.status != "published":
-            return
-
-        recipients = _user_recipients(db)
-
-        campaign = db.query(AdminEmailCampaign).filter(AdminEmailCampaign.id == campaign_id).first() if campaign_id else None
-
-        if not recipients:
-            post.all_users_notified_at = _utcnow()
-            if campaign:
-                campaign.sent_count = 0
-            db.commit()
-            return
-
-        post_url = _post_url(post.slug)
-        sent = 0
-        for user_id, email in recipients:
-            try:
-                send_blog_post_to_user_email(
-                    to_email=email,
-                    user_id=user_id,
-                    post_title=post.title,
-                    post_excerpt=post.excerpt,
-                    post_url=post_url,
-                    image_url=post.image_url,
-                    post_content=post.content,
-                    author_name=post.author_name,
-                )
-            except Exception:
-                continue
-            sent += 1
-            if campaign and (sent % 25 == 0):
-                campaign.sent_count = sent
-                db.commit()
-
-        post.all_users_notified_at = _utcnow()
-        if campaign:
-            campaign.sent_count = sent
-        db.commit()
-    finally:
-        db.close()
 
 
 def _ensure_staff_permission(db: Session, request: Request, required: str) -> None:
@@ -462,7 +342,9 @@ def admin_create_post(
             raise HTTPException(status_code=429, detail="Too many newsletter sends. Please try again later.")
         if post.newsletter_sent_at is not None:
             raise HTTPException(status_code=409, detail="Newsletter has already been sent for this post")
-        background_tasks.add_task(_send_post_to_newsletter_task, post.id)
+        post.newsletter_sent_at = _utcnow()
+        _queue_blog_email(db, post, kind="blog_newsletter", admin_id=current_admin.id)
+        background_tasks.add_task(send_waiting_emails)
 
     if payload.notify_all_users:
         if post.status != "published":
@@ -472,19 +354,9 @@ def admin_create_post(
             raise HTTPException(status_code=429, detail="Too many broadcast sends. Please try again later.")
         if post.all_users_notified_at is not None:
             raise HTTPException(status_code=409, detail="All users have already been notified for this post")
-        campaign = AdminEmailCampaign(
-            kind="blog_all_users",
-            mode="broadcast",
-            subject=f"New on GlucoForager: {post.title}"[:255],
-            body=post.content,
-            body_html=True,
-            total_count=None,
-            created_by_admin_id=current_admin.id,
-        )
-        db.add(campaign)
-        db.commit()
-        db.refresh(campaign)
-        background_tasks.add_task(_send_post_to_all_users_task, post.id, campaign.id)
+        post.all_users_notified_at = _utcnow()
+        _queue_blog_email(db, post, kind="blog_all_users", admin_id=current_admin.id)
+        background_tasks.add_task(send_waiting_emails)
 
     return BlogPostAdminItem(
         id=post.id,
@@ -519,6 +391,16 @@ def admin_get_post(
         author_name=post.author_name,
         published_at=post.published_at,
     )
+
+
+@router.get("/posts/{post_id}/email-stats", response_model=dict)
+def admin_post_email_stats(
+    post_id: int,
+    db: Session = Depends(get_db),
+    staff: AdminUser = Depends(require_staff_permission("blog.read")),  # noqa: ARG001
+):
+    """Delivered/opened/clicked totals for the emails sent about this post."""
+    return {"items": post_email_stats(db, post_id)}
 
 
 @router.put("/posts/{post_id}", response_model=BlogPostAdminItem)
@@ -601,7 +483,9 @@ def admin_update_post(
             raise HTTPException(status_code=429, detail="Too many newsletter sends. Please try again later.")
         if post.newsletter_sent_at is not None:
             raise HTTPException(status_code=409, detail="Newsletter has already been sent for this post")
-        background_tasks.add_task(_send_post_to_newsletter_task, post.id)
+        post.newsletter_sent_at = _utcnow()
+        _queue_blog_email(db, post, kind="blog_newsletter", admin_id=current_admin.id)
+        background_tasks.add_task(send_waiting_emails)
 
     if payload.notify_all_users:
         if post.status != "published":
@@ -611,19 +495,9 @@ def admin_update_post(
             raise HTTPException(status_code=429, detail="Too many broadcast sends. Please try again later.")
         if post.all_users_notified_at is not None:
             raise HTTPException(status_code=409, detail="All users have already been notified for this post")
-        campaign = AdminEmailCampaign(
-            kind="blog_all_users",
-            mode="broadcast",
-            subject=f"New on GlucoForager: {post.title}"[:255],
-            body=post.content,
-            body_html=True,
-            total_count=None,
-            created_by_admin_id=current_admin.id,
-        )
-        db.add(campaign)
-        db.commit()
-        db.refresh(campaign)
-        background_tasks.add_task(_send_post_to_all_users_task, post.id, campaign.id)
+        post.all_users_notified_at = _utcnow()
+        _queue_blog_email(db, post, kind="blog_all_users", admin_id=current_admin.id)
+        background_tasks.add_task(send_waiting_emails)
 
     return BlogPostAdminItem(
         id=post.id,
@@ -842,8 +716,8 @@ def blog_email_preview(
     post_url = _post_url((payload.slug or "").strip() or _slugify(title) or "post")
     image_url = (payload.image_url or "").strip() or None
 
-    subscribers = _newsletter_recipients(db)
-    users = _user_recipients(db)
+    subscribers = newsletter_recipients(db)
+    users = user_recipients(db)
     sub_subject, sub_html = render_blog_post_newsletter_email(
         post_title=title,
         post_excerpt=payload.excerpt,
@@ -867,7 +741,7 @@ def blog_email_preview(
     return {
         "subscribers": {"subject": sub_subject, "html": sub_html, "count": len(subscribers)},
         "users": {"subject": user_subject, "html": user_html, "count": len(users)},
-        "excluded": sorted(_excluded_emails()),
+        "excluded": sorted(excluded_emails()),
         "warnings": [w for w in (
             None if excerpt_text else "No excerpt: the email will show only the title, image and link.",
             None if image_url else "No cover image.",

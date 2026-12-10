@@ -51,7 +51,7 @@ export default function AdminUserEmailPage() {
       return;
     }
     if (mode === 'broadcast') {
-      if (!await confirmDialog({ title: 'Send to all app users?', message: 'This email goes to all app users.', confirmLabel: 'Send to all' })) return;
+      if (!await confirmDialog({ title: 'Send to all app users?', message: 'This email goes to every app user who has not unsubscribed, in daily batches.', confirmLabel: 'Send to all' })) return;
     }
 
     setBusy(true);
@@ -85,8 +85,10 @@ export default function AdminUserEmailPage() {
       const data = await response.json().catch(() => ({}));
       if (data?.queued) {
         const total = typeof data?.total === 'number' ? data.total : null;
-        const suffix = typeof total === 'number' ? ` (total ${total})` : '';
-        setMessage(`Broadcast queued${suffix}. Check history for progress.`);
+        const suffix = typeof total === 'number' ? ` for ${total} people` : '';
+        setMessage(
+          `Queued${suffix}. Up to ${data.daily_limit} campaign emails are sent a day; see Email Performance for progress.`
+        );
         return;
       }
       const sent = data?.sent ?? 0;
@@ -170,8 +172,8 @@ export default function AdminUserEmailPage() {
             </div>
 
             <p className="admin-help">
-              Note: broadcast is limited to the most recent 2,000 users and is rate-limited. Broadcast sends run in the
-              background; check history for progress.
+              Note: broadcasts are sent in daily batches, up to the most recent 2,000 users. They include an unsubscribe
+              link and skip anyone who has unsubscribed. See Email Performance for progress.
             </p>
           </div>
         </div>
