@@ -141,6 +141,8 @@ class Settings(BaseSettings):
     # day; the rest is kept for password codes, welcome emails and other automatic messages.
     campaign_emails_per_day: int = Field(70, env="CAMPAIGN_EMAILS_PER_DAY")
     # Public address of this API, used for the links inside campaign emails.
+    # IndexNow (Bing etc.): the key in https://www.glucoforager.com/<key>.txt. Unset = off.
+    indexnow_key: str | None = Field(None, env="INDEXNOW_KEY")
     api_public_url: str = Field("https://api.glucoforager.com", env="API_PUBLIC_URL")
 
     # Push notifications (Expo push gateway)

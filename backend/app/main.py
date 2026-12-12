@@ -130,6 +130,7 @@ from .services.welcome_week_scheduler import start_welcome_week_scheduler
 from .services.streak_nudge_scheduler import start_streak_nudge_scheduler
 from .services.blog_autopilot_scheduler import start_blog_autopilot_scheduler
 from .services.campaign_queue import start_campaign_queue_scheduler
+from .services.indexnow import start_indexnow_scheduler
 from .services.recipe_auto_generation_scheduler import start_recipe_auto_generation_scheduler
 from .services.user_activity_maintenance import start_user_activity_cleanup_scheduler
 from .services.user_deletion_service import start_soft_deleted_user_cleanup_scheduler
@@ -406,6 +407,10 @@ def on_startup():
         start_campaign_queue_scheduler()
     except Exception as exc:  # noqa: BLE001
         logger.warning("Campaign email queue scheduler start failed: %s", exc)
+    try:
+        start_indexnow_scheduler()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("IndexNow scheduler start failed: %s", exc)
     try:
         # Only run the DB-backed in-process runner when configured.
         if (settings.ai_queue_backend or "db").strip().lower() == "db":

@@ -2,6 +2,11 @@ const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8010').rep
 
 export const revalidate = 60;
 
+function lastChanged(post, fallback) {
+  const times = [post?.published_at, post?.updated_at].map((d) => Date.parse(d || '')).filter(Number.isFinite);
+  return times.length ? new Date(Math.max(...times)) : fallback;
+}
+
 export default async function sitemap() {
   const siteUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.glucoforager.com').replace(/\/+$/, '');
   const now = new Date();
@@ -46,7 +51,8 @@ export default async function sitemap() {
         if (!post?.slug) continue;
         blogEntries.set(post.slug, {
           url: `${siteUrl}/blog/${post.slug}`,
-          lastModified: post?.published_at ? new Date(post.published_at) : now,
+          // Last edit, so search engines notice updated posts (an edit can't predate publishing).
+          lastModified: lastChanged(post, now),
           changeFrequency: 'monthly',
           priority: 0.7,
         });
