@@ -25,6 +25,7 @@ class BlogPostListItem(BaseModel):
     image_url: str | None = None
     author_name: str | None = None
     published_at: datetime | None = None
+    updated_at: datetime | None = None
 
 
 class BlogPostDetail(BaseModel):
@@ -90,6 +91,7 @@ def list_posts(page: int = 1, page_size: int = 10, db: Session = Depends(get_db)
                 image_url=post.image_url,
                 author_name=post.author_name,
                 published_at=post.published_at,
+                updated_at=post.updated_at,
             )
             for post in items
         ],

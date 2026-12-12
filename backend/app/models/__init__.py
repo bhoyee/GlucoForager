@@ -49,6 +49,7 @@ from .app_setting import AppSetting  # noqa: F401
 from .food_image import FoodImage  # noqa: F401
 from .admin_email_campaign import AdminEmailCampaign  # noqa: F401
 from .email_delivery import EmailDelivery, EmailDeliveryClick  # noqa: F401
+from .indexnow_url import IndexNowUrl  # noqa: F401
 from .user_daily_challenge import UserDailyChallenge  # noqa: F401
 from .push_token import PushToken  # noqa: F401
 from .admin_push_campaign import AdminPushCampaign  # noqa: F401
