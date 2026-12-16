@@ -92,6 +92,7 @@ export default function AdminUsersPage() {
   });
   const [sortKey, setSortKey] = useState('created_at');
   const [sortOrder, setSortOrder] = useState('desc');
+  const [usageDays, setUsageDays] = useState(30);
   const [page, setPage] = useState(1);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [includeDeleted, setIncludeDeleted] = useState(false);
@@ -135,6 +136,7 @@ export default function AdminUsersPage() {
     params.set('page_size', String(PAGE_SIZE));
     params.set('sort', sortKey);
     params.set('order', sortOrder);
+    params.set('usage_days', String(usageDays));
     if (search.trim()) params.set('q', search.trim());
     if (tierFilter !== 'all') params.set('tier', tierFilter);
     if (includeDeleted) params.set('include_deleted', '1');
@@ -174,7 +176,7 @@ export default function AdminUsersPage() {
         setIsLoading(false);
       }
     }
-  }, [token, page, sortKey, sortOrder, search, tierFilter, includeDeleted, router]);
+  }, [token, page, sortKey, sortOrder, usageDays, search, tierFilter, includeDeleted, router]);
 
   const loadPlatformSummary = useCallback(async () => {
     if (!token) return;
@@ -641,11 +643,29 @@ export default function AdminUsersPage() {
           <option value="created_at:asc">Oldest first</option>
           <option value="email:asc">Email (A-Z)</option>
           <option value="tier:asc">Plan (A-Z)</option>
+          <option value="active_days:desc">Most active days</option>
+          <option value="action_count:desc">Most actions</option>
+          <option value="last_active_at:desc">Recently active</option>
         </select>
+        <label>
+          Usage period{' '}
+          <select
+            className="admin-sort-select"
+            value={usageDays}
+            onChange={(event) => {
+              setUsageDays(Number(event.target.value));
+              setPage(1);
+            }}
+          >
+            <option value={30}>Last 30 days</option>
+            <option value={7}>Last 7 days</option>
+          </select>
+        </label>
         <button className="admin-button neutral" type="button" onClick={downloadUsersExcel} disabled={exportingUsers}>
           {exportingUsers ? 'Preparing...' : 'Download Excel'}
         </button>
       </div>
+      <p className="admin-help">Usage counts days and actions from tracked recipe, scan, meal and glucose features. Last active shows the latest recorded activity.</p>
 
       {isLoading ? (
         <p className="admin-loading">Loading users...</p>
@@ -684,6 +704,18 @@ export default function AdminUsersPage() {
                         <div className="admin-mobile-user-detail">
                           <span className="admin-mobile-detail-label">Platform:</span>
                           <span>{platformLabel}</span>
+                        </div>
+                        <div className="admin-mobile-user-detail">
+                          <span className="admin-mobile-detail-label">Active days:</span>
+                          <span>{user.active_days ?? '—'}</span>
+                        </div>
+                        <div className="admin-mobile-user-detail">
+                          <span className="admin-mobile-detail-label">Actions:</span>
+                          <span>{user.action_count ?? '—'}</span>
+                        </div>
+                        <div className="admin-mobile-user-detail">
+                          <span className="admin-mobile-detail-label">Last active:</span>
+                          <span>{user.last_active_at ? new Date(user.last_active_at).toLocaleString() : '—'}</span>
                         </div>
                         <div className="admin-mobile-user-detail">
                           <span className="admin-mobile-detail-label">Access until:</span>
@@ -760,7 +792,10 @@ export default function AdminUsersPage() {
                       <th>Access</th>
                       <th>Access until</th>
                       <th>Joined</th>
-                      <th>Actions</th>
+                      <th>Active days</th>
+                      <th>Actions ({usageDays} days)</th>
+                      <th>Last active</th>
+                      <th>Manage</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -780,6 +815,9 @@ export default function AdminUsersPage() {
                           </td>
                           <td>{getAccessEndDate(user) ? new Date(getAccessEndDate(user)).toLocaleDateString() : '--'}</td>
                           <td>{user.created_at ? new Date(user.created_at).toLocaleDateString() : '--'}</td>
+                          <td>{user.active_days ?? '—'}</td>
+                          <td>{user.action_count ?? '—'}</td>
+                          <td>{user.last_active_at ? new Date(user.last_active_at).toLocaleString() : '—'}</td>
                           <td>
                             <div className="admin-action-buttons">
                               <button

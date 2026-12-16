@@ -7,6 +7,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from datetime import timedelta
+from datetime import timezone
 from urllib import error as urlerror
 from urllib import parse as urlparse
 from urllib import request as urlrequest
@@ -536,6 +537,7 @@ def list_users(
     page: int = 1,
     page_size: int = 20,
     include_deleted: bool = False,
+    usage_days: int = 30,
     db: Session = Depends(get_db),
     current_admin: AdminUser = Depends(get_current_admin),
 ):
@@ -674,19 +676,49 @@ def list_users(
         else:
             query = query.filter(~effective_premium)
 
-    if sort_key == "email":
+    total = query.count()
+    usage_days = 7 if usage_days == 7 else 30
+    usage_start = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=usage_days - 1)
+    activity = (
+        db.query(
+            UserActivityEvent.user_id,
+            func.count(func.distinct(func.date(UserActivityEvent.created_at))).label("active_days"),
+            func.count(UserActivityEvent.id).label("action_count"),
+        )
+        .filter(
+            UserActivityEvent.created_at >= usage_start,
+            UserActivityEvent.created_at <= now,
+            UserActivityEvent.event_type.in_((
+                "recipe_generation.completed", "recipe.check_in", "scan_analysis.completed",
+                "barcode.scanned", "meal_plan.created", "daily_plan.meal_swapped",
+                "meal_log.created", "glucose_reading.created",
+            )),
+        )
+        .group_by(UserActivityEvent.user_id)
+        .subquery()
+    )
+    active_days = func.coalesce(activity.c.active_days, 0)
+    action_count = func.coalesce(activity.c.action_count, 0)
+    query = query.outerjoin(activity, activity.c.user_id == User.id).add_columns(active_days, action_count)
+
+    if sort_key == "active_days":
+        order_column = active_days
+    elif sort_key == "action_count":
+        order_column = action_count
+    elif sort_key == "last_active_at":
+        order_column = User.last_active_at
+    elif sort_key == "email":
         order_column = User.email
     elif sort_key == "tier":
         order_column = User.subscription_tier
     else:
         order_column = User.created_at
 
-    if sort_order == "asc":
-        query = query.order_by(order_column.asc())
-    else:
-        query = query.order_by(order_column.desc())
-
-    total = query.count()
+    primary_order = order_column.asc() if sort_order == "asc" else order_column.desc()
+    query = query.order_by(primary_order.nulls_last())
+    if sort_key == "active_days":
+        query = query.order_by(action_count.desc())
+    query = query.order_by(User.id.desc())
     rows = query.offset((page - 1) * page_size).limit(page_size).all()
 
     page_user_ids = [row[0].id for row in rows]
@@ -703,6 +735,8 @@ def list_users(
         comp_status_value,
         comp_expires_value,
         comp_started_value,
+        user_active_days,
+        user_action_count,
     ) in rows:
         blocked = is_premium_blocked(user, now=now)
         billing_status_key = (billing_status_value or "").lower()
@@ -767,7 +801,9 @@ def list_users(
                 "delete_reason": user.delete_reason,
                 "permanent_delete_at": permanent_delete_at(user),
                 **access_payload,
-                "last_active_at": user.last_active_at,
+                "last_active_at": user.last_active_at.replace(tzinfo=timezone.utc) if user.last_active_at else None,
+                "active_days": user_active_days,
+                "action_count": user_action_count,
                 "created_at": user.created_at,
             }
         )
@@ -777,6 +813,7 @@ def list_users(
         "total": total,
         "page": page,
         "page_size": page_size,
+        "usage_days": usage_days,
     }
 
 
