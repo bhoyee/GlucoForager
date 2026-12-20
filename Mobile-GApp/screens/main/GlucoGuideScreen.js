@@ -440,9 +440,6 @@ export default function GlucoGuideScreen({ navigation }) {
       keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 76}
     >
       <View style={[styles.header, { paddingTop: Math.max(insets.top, 14) + 8 }]}>
-        <Pressable style={styles.backButton} onPress={() => navigation.navigate('Home')}>
-          <Ionicons name="arrow-back" size={20} color="white" />
-        </Pressable>
         <GuideAvatar size={42} />
         <View style={styles.headerCopy}>
           <Text style={styles.headerTitle}>GlucoGuide AI</Text>
