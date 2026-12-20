@@ -66,6 +66,12 @@ class User(Base):
     cook_time_preference = Column(String, nullable=True)
     profile_completed = Column(Boolean, nullable=True)
     daily_carb_goal_g = Column(Integer, nullable=True)
+    # Phone's offset from UTC in minutes (e.g. -300 for New York in winter), reported by
+    # the app, so evening notifications arrive in the evening wherever the user is.
+    utc_offset_minutes = Column(Integer, nullable=True)
+    evening_summary_enabled = Column(Boolean, nullable=False, default=True, server_default="true")
+    # The user's local date the last evening summary was handled, so it goes once a day.
+    evening_summary_sent_on = Column(Date, nullable=True)
 
     searches = relationship("SearchLog", back_populates="user", cascade="all, delete-orphan")
     subscriptions = relationship("Subscription", back_populates="user")

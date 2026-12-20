@@ -131,6 +131,7 @@ from .services.streak_nudge_scheduler import start_streak_nudge_scheduler
 from .services.blog_autopilot_scheduler import start_blog_autopilot_scheduler
 from .services.campaign_queue import start_campaign_queue_scheduler
 from .services.indexnow import start_indexnow_scheduler
+from .services.evening_summary import start_evening_summary_scheduler
 from .services.recipe_auto_generation_scheduler import start_recipe_auto_generation_scheduler
 from .services.user_activity_maintenance import start_user_activity_cleanup_scheduler
 from .services.user_deletion_service import start_soft_deleted_user_cleanup_scheduler
@@ -396,9 +397,13 @@ def on_startup():
     except Exception as exc:  # noqa: BLE001
         logger.warning("Welcome-week email scheduler start failed: %s", exc)
     try:
-        start_streak_nudge_scheduler()
+        # The evening summary replaces the daily-challenge streak nudge once it's switched on.
+        if settings.evening_summary_enabled:
+            start_evening_summary_scheduler()
+        else:
+            start_streak_nudge_scheduler()
     except Exception as exc:  # noqa: BLE001
-        logger.warning("Streak nudge scheduler start failed: %s", exc)
+        logger.warning("Evening summary / streak nudge scheduler start failed: %s", exc)
     try:
         start_blog_autopilot_scheduler()
     except Exception as exc:  # noqa: BLE001
