@@ -225,6 +225,7 @@ export default function LogMealScreen() {
         loggedAt: data?.meal?.logged_at,
         carbs: finalCarbs,
         carbsEstimated: carbsAreEstimate,
+        navigation,
       });
     } catch {
       Alert.alert('Unable to log meal', 'Network request failed. Please check your connection.');

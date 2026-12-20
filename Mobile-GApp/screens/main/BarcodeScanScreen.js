@@ -178,6 +178,7 @@ export default function BarcodeScanScreen() {
           loggedAt: saved.meal.logged_at,
           carbs: result.carbs_g,
           carbsEstimated: false,
+          navigation,
         });
       }
     } catch {

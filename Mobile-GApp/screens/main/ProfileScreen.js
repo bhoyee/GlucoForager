@@ -886,7 +886,7 @@ export default function ProfileScreen() {
             <Ionicons name="alarm-outline" size={22} color={Colors.text} />
             <View style={styles.menuTextStack}>
               <Text style={[styles.menuText, { marginLeft: 0, flex: 0 }]}>Enable notifications</Text>
-              <Text style={styles.menuSubtext}>Reminders and updates</Text>
+              <Text style={styles.menuSubtext}>Meal-time reminders and updates</Text>
             </View>
           </View>
           <Switch
@@ -897,6 +897,17 @@ export default function ProfileScreen() {
             thumbColor={mealRemindersEnabled ? Colors.primary : '#FFFFFF'}
           />
         </View>
+
+        <TouchableOpacity style={styles.menuItem} onPress={() => navigation.navigate('NotificationSettings')}>
+          <View style={styles.menuItemLeft}>
+            <Ionicons name="time-outline" size={22} color={Colors.text} />
+            <View style={styles.menuTextStack}>
+              <Text style={[styles.menuText, { marginLeft: 0, flex: 0 }]}>Reminder times & evening summary</Text>
+              <Text style={styles.menuSubtext}>Choose which meals and when</Text>
+            </View>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={Colors.textLight} />
+        </TouchableOpacity>
 
         <View style={styles.menuItem}>
             <View style={styles.menuItemLeft}>

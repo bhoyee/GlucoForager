@@ -39,7 +39,12 @@ async function post(path, body) {
 }
 
 /** Called when Home opens. Returns { country_code, source, ask, suggested_country }. */
-export const reportRegion = () => post('/api/app/me/region', { phone_region: getPhoneRegion() });
+export const reportRegion = () =>
+  post('/api/app/me/region', {
+    phone_region: getPhoneRegion(),
+    // Minutes ahead of UTC, e.g. 60 for London in summer.
+    utc_offset_minutes: -new Date().getTimezoneOffset(),
+  });
 
 /** The country card's answer: 'confirm' | 'set' (with a code) | 'snooze'. */
 export const answerCountry = (action, countryCode) =>

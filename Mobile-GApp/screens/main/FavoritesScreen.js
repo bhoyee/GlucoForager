@@ -174,7 +174,7 @@ export default function FavoritesScreen() {
           <View style={styles.header}>
             <TouchableOpacity
               style={styles.backButton}
-              onPress={() => navigation.navigate('Home')}
+              onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
             >
               <Ionicons name="arrow-back" size={22} color="white" />
             </TouchableOpacity>
@@ -227,7 +227,7 @@ export default function FavoritesScreen() {
           <View style={styles.header}>
             <TouchableOpacity
               style={styles.backButton}
-              onPress={() => navigation.navigate('Home')}
+              onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}
             >
               <Ionicons name="arrow-back" size={22} color="white" />
             </TouchableOpacity>

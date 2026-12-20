@@ -4,7 +4,7 @@ import { NavigationContainer, createNavigationContainerRef } from '@react-naviga
 import * as Notifications from 'expo-notifications';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ActivityIndicator, Alert, Animated, Linking, LogBox, Modal, Pressable, StyleSheet, View, Text } from 'react-native';
+import { ActivityIndicator, Alert, Animated, Linking, LogBox, Modal, Platform, Pressable, StyleSheet, View, Text } from 'react-native';
 import { onHomeReady } from './utils/appReady';
 import { PostHogProvider } from 'posthog-react-native';
 
@@ -15,16 +15,15 @@ import { posthog } from './utils/analytics';
 import { startMobileLogUploader } from './utils/mobileLogUploader';
 import {
   configureMealReminderNotificationHandler,
-  enableMealRemindersAndSchedule,
   getMealRemindersEnabled,
-  getMealRemindersPrompted,
-  setMealRemindersPrompted,
   syncMealRemindersOnAppStart,
 } from './utils/mealReminders';
 import { checkForAppUpdate, dismissUpdateForVersion, openStoreForUpdate } from './utils/appUpdate';
 import ServiceStatusBanner from './components/ServiceStatusBanner';
 import RatingPrompt from './components/RatingPrompt';
 import { AFTER_MEAL_CHECK_TYPE } from './utils/afterMealCheck';
+import NotificationPrompt, { NOTIFICATION_PROMPT_KEY } from './components/NotificationPrompt';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Import screens
 import SplashScreen from './screens/SplashScreen';
@@ -44,11 +43,26 @@ const Stack = createNativeStackNavigator();
 const navigationRef = createNavigationContainerRef();
 
 // "Time for a glucose check" notification -> Log glucose, pre-tagged as after a meal.
+// Meal reminder -> log a meal; evening summary / server pushes -> the screen they name.
+const NOTIFICATION_SCREENS = new Set(['LogMeal', 'FoodLog', 'LogGlucose', 'PhotoScan', 'HomeMain', 'Challenge']);
 function openFromNotification(response) {
-  if (response?.notification?.request?.content?.data?.type !== AFTER_MEAL_CHECK_TYPE) return false;
+  const data = response?.notification?.request?.content?.data || {};
   if (!navigationRef.isReady()) return false;
-  navigationRef.navigate('MainTabs', { screen: 'Home', params: { screen: 'LogGlucose', params: { context: 'after_meal' } } });
-  return true;
+  const openInHome = (screen, params) =>
+    navigationRef.navigate('MainTabs', { screen: 'Home', params: { screen, params, initial: false } });
+  if (data.type === AFTER_MEAL_CHECK_TYPE) {
+    openInHome('LogGlucose', { context: 'after_meal' });
+    return true;
+  }
+  if (data.kind === 'meal_reminder') {
+    openInHome('LogMeal');
+    return true;
+  }
+  if (typeof data.deeplink === 'string' && NOTIFICATION_SCREENS.has(data.deeplink)) {
+    openInHome(data.deeplink);
+    return true;
+  }
+  return false;
 }
 
 // Universal Links / App Links config - lets a tapped https://www.glucoforager.com/resubscribe
@@ -136,13 +150,12 @@ function AppNavigator() {
   const [minimumSplashDone, setMinimumSplashDone] = useState(false);
   const [updatePrompt, setUpdatePrompt] = useState(null);
   const [mealPromptVisible, setMealPromptVisible] = useState(false);
-  const [mealPromptBusy, setMealPromptBusy] = useState(false);
 
   // Handles taps while the app is running, and the tap that cold-started it.
   useEffect(() => {
     if (!userToken || isLoading || !minimumSplashDone) return undefined;
     const sub = Notifications.addNotificationResponseReceivedListener(openFromNotification);
-    const pending = Notifications.getLastNotificationResponse?.();
+    const pending = Platform.OS === 'web' ? null : Notifications.getLastNotificationResponse?.();
     if (pending && openFromNotification(pending)) Notifications.clearLastNotificationResponse?.();
     return () => sub.remove();
   }, [userToken, isLoading, minimumSplashDone]);
@@ -178,7 +191,7 @@ function AppNavigator() {
   useEffect(() => {
     if (isLoading || !minimumSplashDone) return;
     if (!userToken) return;
-    if (hasFeatureAccess !== true) return;
+    if (needsFoodProfileOnboarding) return;
     if (updatePrompt?.available) return;
     let cancelled = false;
 
@@ -186,7 +199,7 @@ function AppNavigator() {
       try {
         const [enabled, prompted] = await Promise.all([
           getMealRemindersEnabled(),
-          getMealRemindersPrompted(),
+          AsyncStorage.getItem(NOTIFICATION_PROMPT_KEY).then((v) => v === '1'),
         ]);
         if (!cancelled && !enabled && !prompted) {
           setMealPromptVisible(true);
@@ -200,7 +213,7 @@ function AppNavigator() {
     return () => {
       cancelled = true;
     };
-  }, [hasFeatureAccess, isLoading, minimumSplashDone, updatePrompt?.available, userToken]);
+  }, [isLoading, minimumSplashDone, needsFoodProfileOnboarding, updatePrompt?.available, userToken]);
 
   // Cold start: keep the branded splash over the app until Home has its first data (max 5s),
   // then fade it out - no blank "Loading..." screen in between.
@@ -243,109 +256,12 @@ function AppNavigator() {
       linking={linking}
       ref={navigationRef}
       onReady={() => {
-        const pending = userToken ? Notifications.getLastNotificationResponse?.() : null;
+        const pending = userToken && Platform.OS !== 'web' ? Notifications.getLastNotificationResponse?.() : null;
         if (pending && openFromNotification(pending)) Notifications.clearLastNotificationResponse?.();
       }}
     >
     <AnalyticsBoundary>
-      <Modal
-        transparent
-        visible={mealPromptVisible}
-        animationType="fade"
-        onRequestClose={() => {
-          setMealRemindersPrompted();
-          setMealPromptVisible(false);
-        }}
-      >
-        <Pressable
-          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 18 }}
-          onPress={() => {
-            setMealRemindersPrompted();
-            setMealPromptVisible(false);
-          }}
-        >
-          <Pressable
-            onPress={(e) => e.stopPropagation()}
-            style={{
-              backgroundColor: 'white',
-              borderRadius: 16,
-              padding: 18,
-              maxWidth: 520,
-              width: '100%',
-              alignSelf: 'center',
-            }}
-          >
-            <Text style={{ fontSize: 18, fontWeight: '700', color: '#0C1824' }}>Enable notifications?</Text>
-            <Text style={{ marginTop: 8, color: '#374151', lineHeight: 20 }}>
-              Get helpful reminders and updates from GlucoForager. You can change this anytime in Profile.
-            </Text>
-
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 16 }}>
-              <Pressable
-                disabled={mealPromptBusy}
-                onPress={async () => {
-                  await setMealRemindersPrompted();
-                  setMealPromptVisible(false);
-                }}
-                style={{
-                  paddingVertical: 10,
-                  paddingHorizontal: 14,
-                  borderRadius: 999,
-                  backgroundColor: '#F3F4F6',
-                  opacity: mealPromptBusy ? 0.65 : 1,
-                }}
-              >
-                <Text style={{ fontWeight: '700', color: '#111827' }}>Not now</Text>
-              </Pressable>
-              <Pressable
-                disabled={mealPromptBusy}
-                onPress={async () => {
-                  setMealPromptBusy(true);
-                  try {
-                    await setMealRemindersPrompted();
-                    const result = await enableMealRemindersAndSchedule();
-                    if (!result?.scheduled) {
-                      Alert.alert(
-                        'Notifications disabled',
-                        'Please allow notifications in your device Settings to enable reminders.',
-                        [
-                          { text: 'Not now', style: 'cancel' },
-                          {
-                            text: 'Open settings',
-                            onPress: () => {
-                              try {
-                                Linking.openSettings();
-                              } catch {
-                                // Ignore.
-                              }
-                            },
-                          },
-                        ]
-                      );
-                    }
-                    setMealPromptVisible(false);
-                  } finally {
-                    setMealPromptBusy(false);
-                  }
-                }}
-                style={{
-                  paddingVertical: 10,
-                  paddingHorizontal: 14,
-                  borderRadius: 999,
-                  backgroundColor: '#1D7C7A',
-                  opacity: mealPromptBusy ? 0.65 : 1,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 8,
-                }}
-              >
-                {mealPromptBusy ? <ActivityIndicator size="small" color="white" /> : null}
-                <Text style={{ fontWeight: '700', color: 'white' }}>Enable</Text>
-              </Pressable>
-            </View>
-          </Pressable>
-        </Pressable>
-      </Modal>
+      <NotificationPrompt visible={mealPromptVisible} onClose={() => setMealPromptVisible(false)} />
       <Modal
         transparent
         visible={Boolean(updatePrompt?.available)}

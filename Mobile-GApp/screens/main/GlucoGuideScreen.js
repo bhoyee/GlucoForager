@@ -422,7 +422,7 @@ export default function GlucoGuideScreen({ navigation }) {
     if (action.kind === 'tab' && action.target === 'DailyPlan') {
       const routes = navigation.getState?.()?.routeNames || [];
       if (routes.includes('DailyPlan')) {
-        navigation.navigate('DailyPlan');
+        navigation.navigate('Recipes', { screen: 'MealPlan', initial: false });
       } else {
         navigation.navigate('Profile', { screen: 'ProfileMain', params: { openPremium: true } });
       }

@@ -30,7 +30,7 @@ import {
   setCachedRecipeImageUrl,
 } from '../../utils/recipeImageCache';
 import { getTodayTip } from '../../utils/todayTips';
-import { scheduleDailyPlanNotifications } from '../../utils/mealReminders';
+import { markMealSlotsLogged, scheduleDailyPlanNotifications } from '../../utils/mealReminders';
 import CarbGoalRing, { getCarbGoalRingColor } from '../../components/CarbGoalRing';
 import { getCarbGoalTitle, getCarbGoalSubtitle, getCarbGoalDisclaimer } from '../../utils/carbGoal';
 import { trackEvent } from '../../utils/analytics';
@@ -43,6 +43,28 @@ import CountryPromptCard from '../../components/CountryPromptCard';
 import { reportRegion } from '../../utils/region';
 import { SAFETY_LINES, describeReading, formatGlucose, getGlucoseUnit, statusMeta, timeAgo } from '../../utils/glucose';
 import { markHomeReady } from '../../utils/appReady';
+
+// Today card meal slots, by the local time a meal was logged (meals don't store a type).
+const MEAL_SLOTS = [
+  { key: 'breakfast', label: 'Breakfast', icon: 'cafe-outline' },
+  { key: 'lunch', label: 'Lunch', icon: 'restaurant-outline' },
+  { key: 'dinner', label: 'Dinner', icon: 'moon-outline' },
+  { key: 'snack', label: 'Snack', icon: 'nutrition-outline' },
+];
+const slotForHour = (hour) => {
+  if (hour >= 4 && hour <= 10) return 'breakfast';
+  if (hour >= 11 && hour <= 15) return 'lunch';
+  if (hour >= 16 && hour <= 21) return 'dinner';
+  return 'snack';
+};
+// Monday of this week, local time: the weekly recap card shows until it's opened.
+const weekId = (date = new Date()) => {
+  const d = new Date(date);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+};
+const RECAP_SEEN_KEY = 'weekly_recap_opened_week_v1';
 
 // "Last used" ingredients older than this are hidden - fridge contents change.
 const LAST_USED_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -85,7 +107,6 @@ export default function HomeScreen() {
   const [isFetchingRecipes, setIsFetchingRecipes] = useState(false);
   const [blockedTipIds, setBlockedTipIds] = useState([]);
   const [serverTodayTip, setServerTodayTip] = useState(null);
-  const [dailyChallenge, setDailyChallenge] = useState(null);
   const [healthLogSummary, setHealthLogSummary] = useState(null);
   const [insightHighlight, setInsightHighlight] = useState(null);
   const [countryPrompt, setCountryPrompt] = useState(null); // { suggested } when the card should show
@@ -102,22 +123,17 @@ export default function HomeScreen() {
     scansToday: 0,
     favoritesSaved: 0,
   });
-  const [showShoppingListNewDot, setShowShoppingListNewDot] = useState(false);
   const [glucoseUnit, setGlucoseUnit] = useState('mg/dL');
   const [lastUsed, setLastUsed] = useState(null); // { items, source, updatedAt }
   const [freeRecipeUsage, setFreeRecipeUsage] = useState(null);
-  const [showWeeklyRecapNewDot, setShowWeeklyRecapNewDot] = useState(false);
+  const [recapSeenWeek, setRecapSeenWeek] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
     const loadNewFeatureFlags = async () => {
-      const [shoppingListSeen, weeklyRecapSeen] = await Promise.all([
-        AsyncStorage.getItem('seen_feature_shopping_list_v1'),
-        AsyncStorage.getItem('seen_feature_weekly_recap_v1'),
-      ]);
+      const seenWeek = await AsyncStorage.getItem(RECAP_SEEN_KEY);
       if (cancelled) return;
-      setShowShoppingListNewDot(shoppingListSeen !== 'true');
-      setShowWeeklyRecapNewDot(weeklyRecapSeen !== 'true');
+      setRecapSeenWeek(seenWeek || '');
     };
     loadNewFeatureFlags().catch(() => {});
     return () => {
@@ -173,28 +189,6 @@ export default function HomeScreen() {
     }
   };
 
-  const loadDailyChallenge = async () => {
-    try {
-      const token = await AsyncStorage.getItem('userToken');
-      if (!token) {
-        setDailyChallenge(null);
-        return;
-      }
-      const response = await apiFetch(
-        `${API_URL}/api/app/challenge/today`,
-        { method: 'GET', headers: { Authorization: `Bearer ${token}` } },
-        { timeoutMs: 12000 }
-      );
-      if (!response.ok) return;
-      const data = await response.json();
-      if (data?.challenge?.tasks?.length) {
-        setDailyChallenge(data.challenge);
-      }
-    } catch {
-      // ignore network errors
-    }
-  };
-
   const loadHealthLogSummary = async () => {
     try {
       const token = await AsyncStorage.getItem('userToken');
@@ -215,6 +209,10 @@ export default function HomeScreen() {
       if (!response.ok) return;
       const data = await response.json();
       setHealthLogSummary(data);
+      const loggedSlots = (Array.isArray(data?.meals) ? data.meals : []).map((m) =>
+        slotForHour(parseServerDate(m.logged_at).getHours())
+      );
+      markMealSlotsLogged(loggedSlots).catch(() => {});
     } catch {
       // ignore network errors
     }
@@ -393,7 +391,6 @@ export default function HomeScreen() {
         loadGreetingName(),
         loadTipConfig(),
         loadTodayTip(),
-        loadDailyChallenge(),
         loadHealthLogSummary(),
         loadInsightHighlight(),
         loadCountry(),
@@ -537,10 +534,7 @@ export default function HomeScreen() {
         return;
       }
 
-      await Promise.allSettled([
-        fetchSuggestions(token),
-        fetchRecentRecipes(token),
-      ]);
+      await fetchSuggestions(token);
     } catch (error) {
       // Keep last known suggestions on error.
     } finally {
@@ -551,7 +545,7 @@ export default function HomeScreen() {
   const fetchSuggestions = async (token) => {
     const mealType = getMealType();
     const response = await apiFetch(
-      `${API_URL}${API_ENDPOINTS.RECIPE_SUGGESTIONS}?limit=3&meal_type=${mealType}`,
+      `${API_URL}${API_ENDPOINTS.RECIPE_SUGGESTIONS}?limit=6&meal_type=${mealType}`,
       { headers: { Authorization: `Bearer ${token}` } },
       { onUnauthorized: signOut, timeoutMs: 12000 }
     );
@@ -651,23 +645,31 @@ export default function HomeScreen() {
     );
   };
 
-  const handleOpenSwaps = () => navigation.navigate('CarbSwaps');
-  const handleOpenShoppingList = () => {
-    setShowShoppingListNewDot(false);
-    AsyncStorage.setItem('seen_feature_shopping_list_v1', 'true').catch(() => {});
-    navigation.navigate('Profile', { screen: 'ShoppingList', initial: false });
-  };
   const handleOpenWeeklyRecap = () => {
-    setShowWeeklyRecapNewDot(false);
-    AsyncStorage.setItem('seen_feature_weekly_recap_v1', 'true').catch(() => {});
+    const week = weekId();
+    setRecapSeenWeek(week);
+    AsyncStorage.setItem(RECAP_SEEN_KEY, week).catch(() => {});
+    trackEvent('home_weekly_recap_opened');
     navigation.navigate('Profile', { screen: 'WeeklyRecap', initial: false });
   };
-  const handleOpenChallenge = () => navigation.navigate('Challenge');
   const handleOpenTip = () => navigation.navigate('TodayTip', { tip: todayTip });
-  const handleOpenLogMeal = () => navigation.navigate('LogMeal');
-  const handleOpenLogGlucose = () => navigation.navigate('LogGlucose');
-  const handleOpenBarcodeScan = () => navigation.navigate('Scan', { screen: 'BarcodeScan' });
-  const handleOpenPhotoScan = () => navigation.navigate('Scan', { screen: 'PhotoScan' });
+  // The three ways to log a meal, plus glucose. Tracked so we can see which people use.
+  const handleOpenLogMeal = () => {
+    trackEvent('home_log_tapped', { method: 'type' });
+    navigation.navigate('LogMeal');
+  };
+  const handleOpenLogGlucose = () => {
+    trackEvent('home_log_tapped', { method: 'glucose' });
+    navigation.navigate('LogGlucose');
+  };
+  const handleOpenBarcodeScan = () => {
+    trackEvent('home_log_tapped', { method: 'barcode' });
+    navigation.navigate('BarcodeScan');
+  };
+  const handleOpenPhotoScan = () => {
+    trackEvent('home_log_tapped', { method: 'photo' });
+    navigation.navigate('PhotoScan');
+  };
 
   const getRecipeTimeLabel = (recipe) => {
     const prepRaw = recipe.prep_time_minutes ?? recipe.prepTime ?? recipe.prep_time;
@@ -777,7 +779,7 @@ export default function HomeScreen() {
           });
         } else {
           // Navigate to Scan tab
-          navigation.navigate('Scan', { screen: 'ScanMain' });
+          navigation.navigate('ScanMain');
         }
       } else {
         trackEvent('get_recipes_blocked', { source, reason: getFreeUsage(data, freeFeature) ? 'free_limit' : 'paywall' });
@@ -880,10 +882,8 @@ export default function HomeScreen() {
     );
   }
 
-  const challengeCompleted = Number(dailyChallenge?.progress?.completed || 0);
-  const challengeTotal = Number(dailyChallenge?.progress?.total || 0);
-  const hasChallenge = Boolean(dailyChallenge?.tasks?.length);
-  const streakDays = Number(dailyChallenge?.streak_days || 0);
+  // Days in a row with something logged (meal or glucose), from the server.
+  const streakDays = Number(healthLogSummary?.logging_streak_days || 0);
 
   const carbsLoggedToday = healthLogSummary?.carbs_logged_today_g ?? null;
   const carbGoalMode = healthLogSummary?.carb_goal_mode || 'ceiling';
@@ -990,6 +990,34 @@ export default function HomeScreen() {
     };
   };
   const highlightCard = getHighlightCard();
+
+  // Today card: which meals are logged, and what to log next.
+  const mealsToday = Array.isArray(healthLogSummary?.meals) ? healthLogSummary.meals : [];
+  const currentSlot = slotForHour(new Date().getHours());
+  const slots = MEAL_SLOTS.map((slot) => {
+    const meals = mealsToday.filter((m) => slotForHour(parseServerDate(m.logged_at).getHours()) === slot.key);
+    const carbs = meals.reduce((sum, m) => sum + (Number(m.carbs_g) || 0), 0);
+    return { ...slot, done: meals.length > 0, carbs: meals.length && carbs ? Math.round(carbs) : null, current: slot.key === currentSlot };
+  });
+  const loggedToday = mealsToday.length > 0 || mealsLoggedToday > 0 || Boolean(lastReading);
+  const nextSlot = slots.find((sl) => sl.current && !sl.done) || null;
+  const getTodayLine = () => {
+    if (!loggedToday && streakDays > 0) return `Keep your ${streakDays}-day streak going: log your first meal today.`;
+    if (!loggedToday) return 'Log what you eat to see your carbs for the day.';
+    if (nextSlot) return `Log your ${nextSlot.label.toLowerCase()} to stay on track.`;
+    return "Nice, you're on track today.";
+  };
+
+  // Ideas that fit the carbs left today come first.
+  const carbsLeft =
+    carbGoalMode !== 'none' && carbGoalToday ? Math.round(carbGoalToday - (Number(carbsLoggedToday) || 0)) : null;
+  const fits = (r) => carbsLeft > 0 && getRecipeCarbs(r) != null && getRecipeCarbs(r) <= carbsLeft;
+  const picks = [...suggestedRecipes.filter(fits), ...suggestedRecipes.filter((r) => !fits(r))].slice(0, 3);
+  const picksFit = picks.length > 0 && picks.every(fits);
+  const picksTitle = `${MEAL_SLOTS.find((sl) => sl.key === currentSlot)?.label || 'Meal'} ideas`;
+
+  // Weekly recap: Monday to Wednesday, until opened that week.
+  const showRecapCard = recapSeenWeek !== null && new Date().getDay() >= 1 && new Date().getDay() <= 3 && recapSeenWeek !== weekId();
   const greeting = getGreeting();
   const showFreeLine = !hasCurrentFeatureAccess && freeRecipeUsage;
 
@@ -1012,80 +1040,33 @@ export default function HomeScreen() {
       >
         <View style={styles.hHeader}>
 
-          {/* Greeting + plan status */}
+          {/* Greeting, streak and plan status */}
           <View style={styles.hGreetRow}>
             <Text style={styles.hGreeting} numberOfLines={1}>
               {greeting.text}{greetingName ? `, ${greetingName}` : ''}
             </Text>
             <Ionicons name={greeting.icon} size={22} color={greeting.color} style={{ marginLeft: 6 }} />
           </View>
-          <Text style={styles.hAsk}>What would you like to eat today?</Text>
+          <Text style={styles.hAsk}>{getTodayLine()}</Text>
           <View style={styles.hBadgeRow}>
-            <View style={[styles.hBadge, isAccessCountdown ? styles.hBadgeUrgent : styles.hBadgeSoft]}>
+            <TouchableOpacity
+              disabled={userIsPremium}
+              onPress={handleUpgradePaywall}
+              activeOpacity={0.85}
+              style={[styles.hBadge, isAccessCountdown ? styles.hBadgeUrgent : styles.hBadgeSoft]}
+            >
               {isAccessCountdown ? <Ionicons name="time-outline" size={12} color="white" style={{ marginRight: 4 }} /> : null}
               <Text style={[styles.hBadgeText, isAccessCountdown ? { color: 'white' } : null]} numberOfLines={1}>
                 {getAccessBadgeLabel()}
               </Text>
-            </View>
+            </TouchableOpacity>
+            {streakDays > 0 ? (
+              <TouchableOpacity style={styles.hStreakChip} onPress={handleOpenWeeklyRecap} activeOpacity={0.8}>
+                <Ionicons name="flame" size={14} color="#C05621" />
+                <Text style={styles.hStreakText}>{streakDays}-day streak</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
-
-          {/* What should I eat */}
-          <View style={styles.hActions}>
-            <TouchableOpacity style={[styles.hAction, styles.hActionPrimary]} onPress={handleScanPress} activeOpacity={0.88}>
-              <View style={[styles.hActionIcon, { backgroundColor: 'rgba(255,255,255,0.18)' }]}>
-                <Ionicons name="camera" size={20} color="white" />
-              </View>
-              <Text style={[styles.hActionText, { color: 'white' }]} numberOfLines={1} adjustsFontSizeToFit>Scan fridge</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.hAction, styles.hActionBlue]} onPress={handleManualInputPress} activeOpacity={0.88}>
-              <View style={styles.hActionIcon}>
-                <Ionicons name="create" size={20} color="#2B6CB0" />
-              </View>
-              <Text style={styles.hActionText} numberOfLines={1} adjustsFontSizeToFit>Type foods</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.hAction, styles.hActionOrange]} onPress={handleSurprisePress} activeOpacity={0.88}>
-              <View style={styles.hActionIcon}>
-                <Ionicons name="sparkles" size={20} color="#DD6B20" />
-              </View>
-              <Text style={styles.hActionText} numberOfLines={1} adjustsFontSizeToFit>Suggest meal</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Last used ingredients: one line, first 3 + "+N more" */}
-          {lastUsed?.items?.length ? (
-            <TouchableOpacity style={styles.hLastUsed} onPress={handleLastUsedPress} activeOpacity={0.85}>
-              <View style={styles.hLastUsedRow}>
-                <Ionicons name="time-outline" size={16} color={Colors.textLight} />
-                {lastUsed.items.slice(0, 3).map((item) => (
-                  <View key={item} style={styles.hChip}>
-                    <Text style={styles.hChipText} numberOfLines={1}>{item}</Text>
-                  </View>
-                ))}
-                {lastUsed.items.length > 3 ? (
-                  <View style={[styles.hChip, styles.hChipMore]}>
-                    <Text style={[styles.hChipText, { color: Colors.primary }]}>+{lastUsed.items.length - 3} more</Text>
-                  </View>
-                ) : null}
-                <Ionicons name="chevron-forward" size={16} color={Colors.primary} style={{ marginLeft: 'auto' }} />
-              </View>
-              <Text style={styles.hLastUsedMeta} numberOfLines={1}>
-                Last used · {lastUsed.source === 'text' ? 'typed ingredients' : 'from your fridge scan'}
-                {lastUsed.updatedAt ? ` · ${timeAgo(lastUsed.updatedAt)}` : ''}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
-
-          {showFreeLine ? (
-            <TouchableOpacity style={styles.hFreeLine} onPress={handleUpgradePaywall} activeOpacity={0.85}>
-              <Text style={styles.hFreeText}>
-                <Text style={styles.hFreeStrong}>
-                  {freeRecipeUsage.remaining} of {freeRecipeUsage.limit}
-                </Text>{' '}
-                free recipe ideas left this week
-              </Text>
-              <Text style={styles.hFreeLink}>Upgrade</Text>
-            </TouchableOpacity>
-          ) : null}
         </View>
 
         {isRefreshing && (
@@ -1137,10 +1118,10 @@ export default function HomeScreen() {
           </View>
         ) : null}
 
-        {/* Track today */}
+        {/* Today: carbs, glucose, meals so far, and the ways to log */}
         <View style={styles.hSection}>
           <View style={styles.hSectionHead}>
-            <Text style={styles.hSectionTitle}>Track Today</Text>
+            <Text style={styles.hSectionTitle}>Today</Text>
             <TouchableOpacity onPress={() => navigation.navigate('FoodLog')} hitSlop={10}>
               <Text style={styles.hSectionLink}>Meal diary ›</Text>
             </TouchableOpacity>
@@ -1156,7 +1137,7 @@ export default function HomeScreen() {
                 }}
                 activeOpacity={0.8}
               >
-                <CarbGoalRing carbsLogged={carbsLoggedToday} carbGoal={carbGoalToday} mode={carbGoalMode} size={100} />
+                <CarbGoalRing carbsLogged={carbsLoggedToday} carbGoal={carbGoalToday} mode={carbGoalMode} size={96} />
                 <View style={styles.hRingTitleRow}>
                   <Text style={styles.hRingTitle}>Carbs</Text>
                   <Pressable hitSlop={10} onPress={showCarbGoalDisclaimer}>
@@ -1164,24 +1145,19 @@ export default function HomeScreen() {
                   </Pressable>
                 </View>
                 {carbsLoggedToday != null ? (
-                  <Text style={styles.hRingValue} numberOfLines={1}>
-                    {carbGoalMode === 'none' || !carbGoalToday ? `${carbsLoggedToday}g today` : `${carbsLoggedToday}g of ${carbGoalToday}g`}
-                  </Text>
-                ) : null}
-                {carbsLoggedToday == null ? (
-                  mealsLoggedToday ? (
-                    <Text style={[styles.hRingSub, { color: Colors.textLight }]} numberOfLines={2}>
-                      {mealsLoggedToday} meal{mealsLoggedToday === 1 ? '' : 's'}, no carb count
-                    </Text>
-                  ) : (
-                    <Text style={[styles.hRingSub, { color: Colors.primary }]}>Log a meal</Text>
-                  )
-                ) : (
                   <Text
                     style={[styles.hRingSub, { color: getCarbGoalRingColor(carbsLoggedToday, carbGoalToday, carbGoalMode) }]}
                     numberOfLines={2}
                   >
-                    {carbGoalSubtitle || carbGoalTitle}
+                    {carbsLeft != null && carbsLeft >= 0 ? `${carbsLeft} g left of ${carbGoalToday} g` : carbGoalSubtitle || carbGoalTitle}
+                  </Text>
+                ) : (
+                  <Text style={[styles.hRingSub, { color: Colors.textLight }]} numberOfLines={2}>
+                    {mealsLoggedToday
+                      ? `${mealsLoggedToday} meal${mealsLoggedToday === 1 ? '' : 's'}, no carb count`
+                      : carbGoalMode === 'none' || !carbGoalToday
+                        ? 'No meals yet'
+                        : `Goal ${carbGoalToday} g`}
                   </Text>
                 )}
               </TouchableOpacity>
@@ -1192,19 +1168,14 @@ export default function HomeScreen() {
                 onPress={lastReading ? () => navigation.navigate('GlucoseInsights', { tab: 'trends' }) : handleOpenLogGlucose}
                 activeOpacity={0.8}
               >
-                <GlucoseRangeRing today={glucose?.today} size={100} />
+                <GlucoseRangeRing today={glucose?.today} size={96} />
                 <Text style={[styles.hRingTitle, { marginTop: 8 }]}>Glucose</Text>
                 {lastReading ? (
-                  <>
-                    <Text style={styles.hRingValue} numberOfLines={1}>
-                      {formatGlucose(lastReading.value_mg_dl, glucoseUnit)}
-                    </Text>
-                    <Text style={[styles.hRingSub, { color: lastMeta.color }]} numberOfLines={1}>
-                      {describeReading(lastReading, glucoseUnit)}
-                    </Text>
-                  </>
+                  <Text style={[styles.hRingSub, { color: lastMeta.color }]} numberOfLines={1}>
+                    {formatGlucose(lastReading.value_mg_dl, glucoseUnit)} · {timeAgo(lastReading.logged_at)}
+                  </Text>
                 ) : (
-                  <Text style={[styles.hRingSub, { color: Colors.primary }]}>Log a reading</Text>
+                  <Text style={[styles.hRingSub, { color: Colors.textLight }]}>No reading yet</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -1216,62 +1187,54 @@ export default function HomeScreen() {
               </View>
             ) : null}
 
-            <View
-              style={[
-                styles.hInsight,
-                insight.tone === 'up' && styles.hInsightUp,
-                insight.tone === 'down' && styles.hInsightDown,
-              ]}
-            >
-              <Ionicons
-                name={insight.tone === 'up' ? 'trending-up' : insight.tone === 'down' ? 'trending-down' : 'analytics-outline'}
-                size={16}
-                color={insight.tone === 'up' ? Colors.success : insight.tone === 'down' ? '#B7791F' : Colors.primary}
-              />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.hInsightText} numberOfLines={2}>{insight.text}</Text>
-                {insight.sub ? <Text style={styles.hInsightSub}>{insight.sub}</Text> : null}
-              </View>
-              <TouchableOpacity onPress={handleOpenGlucoseTargets} hitSlop={8}>
-                <Text style={styles.hInsightLink}>Targets</Text>
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.hTiles}>
-              {[
-                // One distinct hue per action: green (food), blue (glucose), orange (camera), violet (barcode).
-                { label: 'Log Meal', sub: 'What you ate', icon: 'restaurant', ...TILE_THEMES.green, onPress: handleOpenLogMeal },
-                { label: 'Log Glucose', sub: 'Your reading', icon: 'water', ...TILE_THEMES.blue, onPress: handleOpenLogGlucose },
-                { label: 'Snap a Meal', sub: 'See the carbs', icon: 'camera', ...TILE_THEMES.orange, onPress: handleOpenPhotoScan },
-                { label: 'Scan Barcode', sub: 'Free verdict', icon: 'barcode-outline', ...TILE_THEMES.violet, onPress: handleOpenBarcodeScan },
-              ].map((tile) => (
+            {/* Meals so far: ticked off as they're logged */}
+            <View style={styles.hSlots}>
+              {slots.map((slot) => (
                 <TouchableOpacity
-                  key={tile.label}
-                  style={[styles.hTileShell, { borderColor: tile.border, shadowColor: tile.accent }]}
-                  onPress={tile.onPress}
+                  key={slot.key}
+                  style={[styles.hSlot, slot.done && styles.hSlotDone, slot.current && !slot.done && styles.hSlotNow]}
+                  onPress={() => (slot.done ? navigation.navigate('FoodLog') : handleOpenLogMeal())}
                   activeOpacity={0.85}
                 >
-                  <LinearGradient
-                    colors={tile.gradient}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={[styles.hTile, compactTiles && styles.hTileCompact]}
-                  >
-                    <View style={[styles.hTileIcon, { backgroundColor: tile.accent }]}>
-                      <Ionicons name={tile.icon} size={17} color="white" />
-                    </View>
-                    <View style={compactTiles ? styles.hTileTextCompact : { flex: 1 }}>
-                      <Text style={styles.hTileTitle} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-                        {tile.label}
-                      </Text>
-                      <Text style={[styles.hTileSub, { color: tile.subColor }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
-                        {tile.sub}
-                      </Text>
-                    </View>
-                  </LinearGradient>
+                  <Ionicons
+                    name={slot.done ? 'checkmark-circle' : slot.icon}
+                    size={18}
+                    color={slot.done ? Colors.success : slot.current ? Colors.primary : Colors.textMuted}
+                  />
+                  <Text style={[styles.hSlotLabel, slot.done && { color: Colors.success }]} numberOfLines={1}>
+                    {slot.label}
+                  </Text>
+                  <Text style={styles.hSlotSub} numberOfLines={1}>
+                    {slot.done ? (slot.carbs != null ? `${slot.carbs} g` : 'Logged') : slot.current ? 'Now' : ' '}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>
+
+            {/* Log a meal: photo, type or barcode */}
+            <Text style={styles.hLogAsk}>{nextSlot ? `Log your ${nextSlot.label.toLowerCase()}` : 'Log a meal'}</Text>
+            <View style={styles.hLogRow}>
+              {[
+                { key: 'photo', label: 'Photo', icon: 'camera', onPress: handleOpenPhotoScan, primary: true },
+                { key: 'type', label: 'Type it', icon: 'create', onPress: handleOpenLogMeal },
+                { key: 'barcode', label: 'Barcode', icon: 'barcode-outline', onPress: handleOpenBarcodeScan },
+              ].map((b) => (
+                <TouchableOpacity
+                  key={b.key}
+                  style={[styles.hLogBtn, b.primary && styles.hLogBtnPrimary]}
+                  onPress={b.onPress}
+                  activeOpacity={0.88}
+                >
+                  <Ionicons name={b.icon} size={20} color={b.primary ? 'white' : Colors.primary} />
+                  <Text style={[styles.hLogBtnText, b.primary && { color: 'white' }]} numberOfLines={1}>{b.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TouchableOpacity style={styles.hGlucoseLink} onPress={handleOpenLogGlucose} hitSlop={8}>
+              <Ionicons name="water" size={16} color="#2B6CB0" />
+              <Text style={styles.hGlucoseLinkText}>Log glucose</Text>
+              {week?.readings ? <Text style={styles.hGlucoseWeek}> · {insight.text}</Text> : null}
+            </TouchableOpacity>
           </View>
 
           {highlightCard ? (
@@ -1293,209 +1256,123 @@ export default function HomeScreen() {
           ) : null}
         </View>
 
-        {/* 3 picks */}
-        {isFetchingRecipes || suggestedRecipes.length ? (
+        {/* Weekly recap, early in the week */}
+        {showRecapCard ? (
+          <View style={styles.hSection}>
+            <TouchableOpacity style={styles.hRecapCard} onPress={handleOpenWeeklyRecap} activeOpacity={0.88}>
+              <View style={styles.hRecapIcon}>
+                <Ionicons name="calendar" size={20} color="white" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.hRecapTitle}>Your week in review</Text>
+                <Text style={styles.hRecapText}>Last week's carbs, meals and glucose at a glance.</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={Colors.primary} />
+            </TouchableOpacity>
+          </View>
+        ) : null}
+
+        {/* What to eat: ideas that fit today, and the recipe makers */}
         <View style={styles.hSection}>
           <View style={styles.hSectionHead}>
-            <Text style={styles.hSectionTitle}>3 Picks for You</Text>
+            <View style={{ flexShrink: 1 }}>
+              <Text style={styles.hSectionTitle}>{picksTitle}</Text>
+              {picksFit ? <Text style={styles.hSectionSub}>Each fits your {carbsLeft} g carbs left</Text> : null}
+            </View>
             <TouchableOpacity onPress={handleViewAllRecipes} hitSlop={10} style={styles.hSeeAll}>
               <Text style={styles.hSectionLink}>See all</Text>
               <Ionicons name="chevron-forward" size={15} color={Colors.primary} />
             </TouchableOpacity>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hCardsRow}>
-            {isFetchingRecipes && suggestedRecipes.length === 0
-              ? Array.from({ length: 3 }).map((_, idx) => (
-                  <View key={`skeleton-${idx}`} style={styles.hPick}>
-                    <View style={[styles.hPickImage, { backgroundColor: Colors.border }]} />
-                    <View style={styles.hPickBody}>
-                      <View style={styles.recipeSkeletonLine} />
-                      <View style={styles.recipeSkeletonLineShort} />
-                    </View>
-                  </View>
-                ))
-              : suggestedRecipes.map((recipe, index) => {
-                  const carbs = getRecipeCarbs(recipe);
-                  const lowCarb = carbs != null && carbs <= 20;
-                  const timeValue = getRecipeTimeValue(recipe);
-                  const imageUrl = recipeImagesEnabled ? getRecipeImageUrl(recipe) || recipe.image_url : '';
-                  return (
-                    <TouchableOpacity
-                      key={recipe.id || `${recipe.name || 'recipe'}-${index}`}
-                      style={styles.hPick}
-                      onPress={() => handleViewRecipeDetail(recipe)}
-                      activeOpacity={0.9}
-                    >
-                      <View>
-                        {imageUrl ? (
-                          <Image source={{ uri: imageUrl }} style={styles.hPickImage} />
-                        ) : (
-                          <View style={[styles.hPickImage, styles.hPickImageEmpty]}>
-                            <Ionicons name="restaurant-outline" size={26} color={Colors.primary} />
-                          </View>
-                        )}
-                        {carbs != null ? (
-                          <View style={[styles.hLabel, lowCarb ? styles.hLabelLow : styles.hLabelBal]}>
-                            <Text style={[styles.hLabelText, { color: lowCarb ? Colors.success : '#2B6CB0' }]}>
-                              {lowCarb ? 'Low carb' : 'Balanced'}
-                            </Text>
-                          </View>
-                        ) : null}
-                      </View>
-                      <View style={styles.hPickBody}>
-                        <Text style={styles.hPickTitle} numberOfLines={2}>
-                          {getFeelingBadge(recipe) ? `${getFeelingBadge(recipe).emoji} ` : ''}
-                          {recipe.name || recipe.title}
-                        </Text>
-                        <View style={styles.hPickMeta}>
-                          {timeValue !== '--' ? (
-                            <Text style={styles.hPickMetaText}>
-                              <Ionicons name="time-outline" size={12} color={Colors.textLight} /> {timeValue} min
-                            </Text>
-                          ) : null}
-                          {carbs != null ? <Text style={styles.hPickCarbs}>{carbs}g carbs</Text> : null}
-                        </View>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })}
-            {suggestedRecipes.length ? (
-              // People who swipe through the picks want more: the last card opens the full library.
-              <TouchableOpacity style={[styles.hPick, styles.hPickMore]} onPress={handleViewAllRecipes} activeOpacity={0.9}>
-                <LinearGradient colors={['#23807E', '#0B5A46']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.hPickMoreInner}>
-                  <View style={styles.hPickMoreIcon}>
-                    <Ionicons name="grid" size={22} color="white" />
-                  </View>
-                  <Text style={styles.hPickMoreTitle}>Browse all recipes</Text>
-                  <Text style={styles.hPickMoreText}>Filter by breakfast, lunch, dinner or snack</Text>
-                  <Ionicons name="arrow-forward" size={18} color="white" />
-                </LinearGradient>
-              </TouchableOpacity>
-            ) : null}
-          </ScrollView>
-        </View>
-        ) : null}
-
-        {/* Smart move */}
-        <View style={styles.hSection}>
-          <View style={styles.hSectionHead}>
-            <Text style={styles.hSectionTitle}>Today's Smart Move</Text>
-            {hasChallenge && streakDays > 0 ? (
-              <TouchableOpacity style={styles.hStreak} onPress={handleOpenWeeklyRecap} activeOpacity={0.8}>
-                <Ionicons name="flame" size={14} color="#C05621" />
-                <Text style={styles.hStreakText}>{streakDays} day streak</Text>
-                {showWeeklyRecapNewDot ? <View style={styles.newDot} /> : null}
-              </TouchableOpacity>
-            ) : null}
-          </View>
-          <View style={styles.hCard}>
-            {hasChallenge ? (
-              <>
-                <TouchableOpacity style={styles.hMoveRow} onPress={handleOpenChallenge} activeOpacity={0.88}>
-                  <View style={[styles.hMoveIcon, { backgroundColor: '#FFF1E6' }]}>
-                    <Ionicons
-                      name={dailyChallenge.completed_today ? 'checkmark-circle' : 'trophy'}
-                      size={20}
-                      color={dailyChallenge.completed_today ? Colors.success : '#C05621'}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.hMoveKicker, { color: '#C05621' }]}>
-                      {dailyChallenge.completed_today ? 'Challenge complete' : `Challenge · ${challengeCompleted}/${challengeTotal} done`}
-                    </Text>
-                    <Text style={styles.hMoveTitle} numberOfLines={2}>
-                      {(dailyChallenge.tasks.find((t) => !t.completed) || dailyChallenge.tasks[0])?.text || "Today's challenge"}
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={Colors.textLight} />
-                </TouchableOpacity>
-                <View style={styles.hDivider} />
-              </>
-            ) : null}
-            <TouchableOpacity style={styles.hMoveRow} onPress={handleOpenTip} activeOpacity={0.88}>
-              <View style={[styles.hMoveIcon, { backgroundColor: '#E8F4F3' }]}>
-                <Ionicons name="bulb" size={20} color={Colors.primary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.hMoveKicker, { color: Colors.primary }]}>Food tip</Text>
-                <Text style={styles.hMoveTitle} numberOfLines={2}>{todayTip.title}</Text>
-                <Text style={styles.hMoveBody} numberOfLines={2}>
-                  {todayTip.tip || todayTip.body || 'Small daily actions to support steadier blood sugar.'}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={Colors.textLight} />
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Tools */}
-        <View style={styles.hSection}>
-          <View style={styles.hSectionHead}>
-            <Text style={styles.hSectionTitle}>Food Tools</Text>
-          </View>
-          <View style={styles.hTools}>
-            <TouchableOpacity style={[styles.hTool, { backgroundColor: '#FFF1E6' }]} onPress={handleOpenSwaps} activeOpacity={0.88}>
-              <View style={styles.hToolIcon}>
-                <Ionicons name="swap-horizontal" size={20} color="#DD6B20" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.hToolTitle}>Food Swaps</Text>
-                <Text style={styles.hToolSub} numberOfLines={2}>Find healthier alternatives</Text>
-              </View>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.hTool, { backgroundColor: '#E7F4E8' }]} onPress={handleOpenShoppingList} activeOpacity={0.88}>
-              <View style={styles.hToolIcon}>
-                <Ionicons name="cart" size={20} color={Colors.success} />
-                {showShoppingListNewDot ? <View style={styles.newDot} /> : null}
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.hToolTitle}>Shopping List</Text>
-                <Text style={styles.hToolSub} numberOfLines={2}>Save ingredients, shop easily</Text>
-              </View>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* Recent recipes */}
-        <View style={styles.hSection}>
-          <View style={styles.hSectionHead}>
-            <Text style={styles.hSectionTitle}>Recent Recipes</Text>
-            {recentRecipes.length ? (
-              <TouchableOpacity onPress={handleViewRecentRecipes} hitSlop={10}>
-                <Text style={styles.hSectionLink}>See all ›</Text>
-              </TouchableOpacity>
-            ) : null}
-          </View>
-          {recentRecipes.length ? (
+          {isFetchingRecipes || picks.length ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hCardsRow}>
-              {recentRecipes.slice(0, 6).map((recipe, index) => {
-                const imageUrl = recipeImagesEnabled ? getRecipeImageUrl(recipe) : '';
-                const timeValue = getRecipeTimeValue(recipe);
-                return (
-                  <TouchableOpacity
-                    key={recipe.id || `${recipe.name || 'recent'}-${index}`}
-                    style={styles.hRecent}
-                    onPress={() => handleViewRecipeDetail(recipe)}
-                    activeOpacity={0.9}
-                  >
-                    {imageUrl ? (
-                      <Image source={{ uri: imageUrl }} style={styles.hRecentImage} />
-                    ) : (
-                      <View style={[styles.hRecentImage, styles.hPickImageEmpty]}>
-                        <Ionicons name="restaurant-outline" size={22} color={Colors.primary} />
+              {isFetchingRecipes && picks.length === 0
+                ? Array.from({ length: 3 }).map((_, idx) => (
+                    <View key={`skeleton-${idx}`} style={styles.hPick}>
+                      <View style={[styles.hPickImage, { backgroundColor: Colors.border }]} />
+                      <View style={styles.hPickBody}>
+                        <View style={styles.recipeSkeletonLine} />
+                        <View style={styles.recipeSkeletonLineShort} />
                       </View>
-                    )}
-                    <Text style={styles.hRecentTitle} numberOfLines={2}>{recipe.name || recipe.title}</Text>
-                    {timeValue !== '--' ? <Text style={styles.hPickMetaText}>{timeValue} min</Text> : null}
-                  </TouchableOpacity>
-                );
-              })}
+                    </View>
+                  ))
+                : picks.map((recipe, index) => {
+                    const carbs = getRecipeCarbs(recipe);
+                    const lowCarb = carbs != null && carbs <= 20;
+                    const timeValue = getRecipeTimeValue(recipe);
+                    const imageUrl = recipeImagesEnabled ? getRecipeImageUrl(recipe) || recipe.image_url : '';
+                    return (
+                      <TouchableOpacity
+                        key={recipe.id || `${recipe.name || 'recipe'}-${index}`}
+                        style={styles.hPick}
+                        onPress={() => handleViewRecipeDetail(recipe)}
+                        activeOpacity={0.9}
+                      >
+                        <View>
+                          {imageUrl ? (
+                            <Image source={{ uri: imageUrl }} style={styles.hPickImage} />
+                          ) : (
+                            <View style={[styles.hPickImage, styles.hPickImageEmpty]}>
+                              <Ionicons name="restaurant-outline" size={26} color={Colors.primary} />
+                            </View>
+                          )}
+                          {carbs != null ? (
+                            <View style={[styles.hLabel, lowCarb ? styles.hLabelLow : styles.hLabelBal]}>
+                              <Text style={[styles.hLabelText, { color: lowCarb ? Colors.success : '#2B6CB0' }]}>
+                                {lowCarb ? 'Low carb' : 'Balanced'}
+                              </Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <View style={styles.hPickBody}>
+                          <Text style={styles.hPickTitle} numberOfLines={2}>
+                            {getFeelingBadge(recipe) ? `${getFeelingBadge(recipe).emoji} ` : ''}
+                            {recipe.name || recipe.title}
+                          </Text>
+                          <View style={styles.hPickMeta}>
+                            {timeValue !== '--' ? (
+                              <Text style={styles.hPickMetaText}>
+                                <Ionicons name="time-outline" size={12} color={Colors.textLight} /> {timeValue} min
+                              </Text>
+                            ) : null}
+                            {carbs != null ? <Text style={styles.hPickCarbs}>{carbs}g carbs</Text> : null}
+                          </View>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
             </ScrollView>
-          ) : (
-            <Text style={styles.hEmpty}>
-              {isFetchingRecipes ? 'Loading…' : 'Your recipes will show here after your first scan or search.'}
+          ) : null}
+          <View style={styles.hCookRow}>
+            <TouchableOpacity style={styles.hCookBtn} onPress={handleScanPress} activeOpacity={0.88}>
+              <Ionicons name="camera-outline" size={18} color={Colors.primary} />
+              <Text style={styles.hCookText} numberOfLines={1}>Cook from my fridge</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.hCookBtn} onPress={handleManualInputPress} activeOpacity={0.88}>
+              <Ionicons name="create-outline" size={18} color={Colors.primary} />
+              <Text style={styles.hCookText} numberOfLines={1}>Type what I have</Text>
+            </TouchableOpacity>
+          </View>
+          {showFreeLine ? (
+            <TouchableOpacity onPress={handleUpgradePaywall} activeOpacity={0.85} hitSlop={6}>
+              <Text style={styles.hFreeSmall}>
+                {freeRecipeUsage.remaining} of {freeRecipeUsage.limit} free recipe ideas left this week ·{' '}
+                <Text style={styles.hFreeLink}>Upgrade</Text>
+              </Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        {/* One tip a day */}
+        <View style={styles.hSection}>
+          <TouchableOpacity style={styles.hTipLine} onPress={handleOpenTip} activeOpacity={0.88}>
+            <Ionicons name="bulb" size={18} color={Colors.primary} />
+            <Text style={styles.hTipText} numberOfLines={2}>
+              <Text style={styles.hTipStrong}>Tip: </Text>
+              {todayTip.title}
             </Text>
-          )}
+            <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
+          </TouchableOpacity>
         </View>
       </ScrollView>
     </View>
@@ -1609,6 +1486,33 @@ const styles = StyleSheet.create({
   hPickMetaText: { fontSize: 12, color: Colors.textLight },
   hPickCarbs: { fontSize: 12, fontWeight: '800', color: Colors.success },
   hStreak: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  hStreakChip: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 8, backgroundColor: '#FFF1E6', borderColor: '#FBDCC4', borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
+  hSectionSub: { fontSize: 12.5, fontWeight: '700', color: Colors.success, marginTop: 1 },
+  hSlots: { flexDirection: 'row', gap: 6, marginTop: 16 },
+  hSlot: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 14, backgroundColor: '#F7F8F4', borderWidth: 1, borderColor: '#EEF0EA' },
+  hSlotDone: { backgroundColor: '#EEF7EE', borderColor: '#CBE9CD' },
+  hSlotNow: { backgroundColor: '#E8F4F3', borderColor: Colors.primary },
+  hSlotLabel: { fontSize: 11.5, fontWeight: '800', color: Colors.brandNavy, marginTop: 3 },
+  hSlotSub: { fontSize: 10.5, fontWeight: '700', color: Colors.textLight, marginTop: 1 },
+  hLogAsk: { fontSize: 13, fontWeight: '900', color: Colors.brandNavy, marginTop: 14, marginBottom: 8 },
+  hLogRow: { flexDirection: 'row', gap: 8 },
+  hLogBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: 14, backgroundColor: '#E8F4F3', borderWidth: 1, borderColor: '#CDE7E5' },
+  hLogBtnPrimary: { backgroundColor: Colors.primary, borderColor: Colors.primary },
+  hLogBtnText: { fontSize: 14, fontWeight: '900', color: Colors.primary },
+  hGlucoseLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, alignSelf: 'center', flexWrap: 'wrap', justifyContent: 'center' },
+  hGlucoseLinkText: { fontSize: 13.5, fontWeight: '900', color: '#2B6CB0' },
+  hGlucoseWeek: { fontSize: 12, color: Colors.textLight },
+  hRecapCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, backgroundColor: '#E8F4F3', borderWidth: 1, borderColor: '#BFE0DD' },
+  hRecapIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+  hRecapTitle: { fontSize: 15, fontWeight: '900', color: Colors.brandNavy },
+  hRecapText: { fontSize: 12.5, color: '#4A5568', marginTop: 2 },
+  hCookRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  hCookBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: 14, backgroundColor: 'white', borderWidth: 1, borderColor: '#E2E8E0' },
+  hCookText: { fontSize: 13, fontWeight: '800', color: Colors.brandNavy, flexShrink: 1 },
+  hFreeSmall: { fontSize: 12, color: Colors.textLight, textAlign: 'center', marginTop: 10 },
+  hTipLine: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 16, backgroundColor: 'white', borderWidth: 1, borderColor: '#E9ECE4' },
+  hTipText: { flex: 1, fontSize: 13.5, color: Colors.brandNavy, lineHeight: 19 },
+  hTipStrong: { fontWeight: '900', color: Colors.primary },
   hStreakText: { fontSize: 13, fontWeight: '800', color: '#C05621' },
   hMoveRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   hMoveIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
