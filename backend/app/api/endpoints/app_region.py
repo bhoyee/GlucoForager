@@ -27,6 +27,12 @@ MAX_PROMPTS = 2
 
 class RegionPayload(BaseModel):
     phone_region: str | None = Field(None, max_length=8)
+    # Minutes ahead of UTC (London summer = 60, New York winter = -300).
+    utc_offset_minutes: int | None = Field(None, ge=-840, le=840)
+
+
+class NotificationSettings(BaseModel):
+    evening_summary_enabled: bool
 
 
 class CountryAnswer(BaseModel):
@@ -68,6 +74,8 @@ def report_region(
     region = (payload.phone_region or "").strip().upper()
     if len(region) == 2 and region.isalpha():
         current_user.phone_region = region
+    if payload.utc_offset_minutes is not None:
+        current_user.utc_offset_minutes = payload.utc_offset_minutes
     ip_country = geo_country.country_for_ip(geo_country.client_ip(request))
     if ip_country:
         current_user.detected_countries = geo_country.record_observation(
@@ -76,6 +84,23 @@ def report_region(
     db.add(current_user)
     db.commit()
     return _state(current_user, now)
+
+
+@router.get("/notifications")
+def get_notification_settings(current_user: User = Depends(get_current_user)):
+    return {"evening_summary_enabled": current_user.evening_summary_enabled is not False}
+
+
+@router.put("/notifications")
+def update_notification_settings(
+    payload: NotificationSettings,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    current_user.evening_summary_enabled = payload.evening_summary_enabled
+    db.add(current_user)
+    db.commit()
+    return {"evening_summary_enabled": current_user.evening_summary_enabled}
 
 
 @router.post("/country")

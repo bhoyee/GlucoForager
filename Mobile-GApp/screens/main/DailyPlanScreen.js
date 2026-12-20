@@ -783,7 +783,7 @@ export default function DailyPlanScreen() {
     <View style={styles.container}>
       <View style={[styles.pHeader, { paddingTop: Math.max(insets.top, 12) + 6 }]}>
         <View style={styles.headerRow}>
-          <Pressable style={styles.backButton} onPress={() => navigation.navigate('Home')}>
+          <Pressable style={styles.backButton} onPress={() => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Home'))}>
             <Ionicons name="arrow-back" size={20} color="white" />
           </Pressable>
           <View style={{ flex: 1, marginLeft: 12 }}>

@@ -288,6 +288,7 @@ export default function PhotoScanScreen() {
           loggedAt: saved.meal.logged_at,
           carbs: result.carbs_g,
           carbsEstimated: true,
+          navigation,
         });
       }
     } catch {

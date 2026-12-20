@@ -1,5 +1,6 @@
 // navigation/MainTabNavigator.js - PRODUCTION FIXED VERSION
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -44,6 +45,14 @@ import GlucoGuideScreen from '../screens/main/GlucoGuideScreen';
 import ShoppingListScreen from '../screens/main/ShoppingListScreen';
 import RecipeLibraryScreen from '../screens/main/RecipeLibraryScreen';
 import WeeklyRecapScreen from '../screens/main/WeeklyRecapScreen';
+import NotificationSettingsScreen from '../screens/main/NotificationSettingsScreen';
+import RecipesHubScreen from '../screens/main/RecipesHubScreen';
+import LogSheet from '../components/LogSheet';
+import { trackEvent } from '../utils/analytics';
+
+// Tabs kept for links and notifications that still open them, but not shown in the bar.
+const HIDDEN_TAB = { tabBarButton: () => null, tabBarItemStyle: { display: 'none' } };
+const EmptyScreen = () => null;
 
 const Tab = createBottomTabNavigator();
 
@@ -77,6 +86,9 @@ function HomeStackNavigator() {
       <HomeStack.Screen name="GlucoseTargets" component={GlucoseTargetsScreen} />
       <HomeStack.Screen name="TodayTip" component={TodayTipScreen} />
       <HomeStack.Screen name="TipsArchive" component={TipsArchiveScreen} />
+      <HomeStack.Screen name="PhotoScan" component={PhotoScanScreen} />
+      <HomeStack.Screen name="BarcodeScan" component={BarcodeScanScreen} />
+      <HomeStack.Screen name="ScanMain" component={ScanScreen} />
     </HomeStack.Navigator>
   );
 }
@@ -101,6 +113,46 @@ function ScanStackNavigator() {
       <ScanStack.Screen name="RecipeDetail" component={RecipeDetailScreen} />
       <ScanStack.Screen name="StartCooking" component={StartCookingScreen} />
     </ScanStack.Navigator>
+  );
+}
+
+// Recipes Stack: browse, saved, recent, meal plan, swaps and the recipe makers.
+const RecipesStack = createNativeStackNavigator();
+function RecipesStackNavigator() {
+  return (
+    <RecipesStack.Navigator screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
+      <RecipesStack.Screen name="RecipesHub" component={RecipesHubScreen} />
+      <RecipesStack.Screen name="RecipeLibrary" component={RecipeLibraryScreen} />
+      <RecipesStack.Screen name="SavedRecipes" component={FavoritesScreen} />
+      <RecipesStack.Screen name="RecentRecipes" component={RecentRecipesScreen} />
+      <RecipesStack.Screen name="MealPlan" component={DailyPlanScreen} />
+      <RecipesStack.Screen name="CarbSwaps" component={CarbSwapsScreen} />
+      <RecipesStack.Screen name="ShoppingList" component={ShoppingListScreen} />
+      <RecipesStack.Screen name="ManualInput" component={ManualInputScreen} />
+      <RecipesStack.Screen name="ScanMain" component={ScanScreen} />
+      <RecipesStack.Screen name="ScanProcessing" component={ScanProcessingScreen} />
+      <RecipesStack.Screen name="ScanResults" component={ScanResultsScreen} />
+      <RecipesStack.Screen name="RecipeResults" component={RecipeResultsScreen} />
+      <RecipesStack.Screen name="RecipeDetail" component={RecipeDetailScreen} />
+      <RecipesStack.Screen name="StartCooking" component={StartCookingScreen} />
+    </RecipesStack.Navigator>
+  );
+}
+
+// Centre tab button: a raised "+" that opens the log sheet.
+function LogTabButton({ onPress }) {
+  return (
+    <View style={tabStyles.logWrap} pointerEvents="box-none">
+      <TouchableOpacity
+        style={tabStyles.logButton}
+        onPress={onPress}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel="Log a meal or glucose"
+      >
+        <Ionicons name="add" size={32} color="white" />
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -143,6 +195,7 @@ function ProfileStackNavigator() {
       <ProfileStack.Screen name="LogGlucose" component={LogGlucoseScreen} />
       <ProfileStack.Screen name="PrivacyPolicy" component={PrivacyPolicyScreen} />
       <ProfileStack.Screen name="Terms" component={TermsScreen} />
+      <ProfileStack.Screen name="NotificationSettings" component={NotificationSettingsScreen} />
       <ProfileStack.Screen name="DebugLogs" component={DebugLogsScreen} />
     </ProfileStack.Navigator>
   );
@@ -151,6 +204,18 @@ function ProfileStackNavigator() {
 export default function MainTabNavigator() {
   const insets = useSafeAreaInsets();
   const [isPremium, setIsPremium] = useState(false);
+  const [logOpen, setLogOpen] = useState(false);
+  const tabNavRef = useRef(null);
+
+  const openLogSheet = () => {
+    trackEvent('log_sheet_opened');
+    setLogOpen(true);
+  };
+  const handleLogSelect = (option) => {
+    setLogOpen(false);
+    trackEvent('log_sheet_selected', { method: option.key });
+    tabNavRef.current?.navigate('Home', { screen: option.screen, initial: false });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -182,6 +247,7 @@ export default function MainTabNavigator() {
   }, []);
 
   return (
+    <>
     <Tab.Navigator
       screenOptions={({ route }) => ({
         tabBarActiveTintColor: Colors.primary,
@@ -213,40 +279,30 @@ export default function MainTabNavigator() {
         }}
       />
       
-      <Tab.Screen 
-        name="Scan" 
-        component={ScanStackNavigator}
+      <Tab.Screen
+        name="Recipes"
+        component={RecipesStackNavigator}
         options={{
-          tabBarLabel: 'Scan',
+          tabBarLabel: 'Recipes',
+          popToTopOnBlur: true,
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="camera-outline" size={size} color={color} />
-          ),
-        }}
-      />
-      
-      <Tab.Screen 
-        name="Favorites" 
-        component={FavoritesStackNavigator}
-        options={{
-          tabBarLabel: 'Favorites',
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="heart-outline" size={size} color={color} />
+            <Ionicons name="restaurant-outline" size={size} color={color} />
           ),
         }}
       />
 
-      {isPremium ? (
-        <Tab.Screen
-          name="DailyPlan"
-          component={DailyPlanScreen}
-          options={{
-            tabBarLabel: 'Plan',
-            tabBarIcon: ({ color, size }) => (
-              <Ionicons name="calendar-outline" size={size} color={color} />
-            ),
-          }}
-        />
-      ) : null}
+      <Tab.Screen
+        name="LogTab"
+        component={EmptyScreen}
+        options={{
+          tabBarLabel: () => null,
+          tabBarButton: () => <LogTabButton onPress={openLogSheet} />,
+        }}
+        listeners={({ navigation }) => {
+          tabNavRef.current = navigation;
+          return { tabPress: (e) => e.preventDefault() };
+        }}
+      />
 
       <Tab.Screen
         name="Guide"
@@ -271,6 +327,7 @@ export default function MainTabNavigator() {
         }}
         listeners={({ navigation, route }) => ({
           tabPress: (e) => {
+            tabNavRef.current = navigation;
             // Always land on the Profile page itself - also when another tab opened a Profile
             // sub-screen (e.g. Shopping list) as the first screen of this stack.
             const state = route?.state;
@@ -286,6 +343,32 @@ export default function MainTabNavigator() {
           },
         })}
       />
+
+      <Tab.Screen name="Scan" component={ScanStackNavigator} options={HIDDEN_TAB} />
+      <Tab.Screen name="Favorites" component={FavoritesStackNavigator} options={HIDDEN_TAB} />
+      {isPremium ? <Tab.Screen name="DailyPlan" component={DailyPlanScreen} options={HIDDEN_TAB} /> : null}
     </Tab.Navigator>
+    <LogSheet visible={logOpen} onClose={() => setLogOpen(false)} onSelect={handleLogSelect} />
+    </>
   );
 }
+
+const tabStyles = StyleSheet.create({
+  logWrap: { flex: 1, alignItems: 'center' },
+  logButton: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    marginTop: -20,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 4,
+    borderColor: Colors.surface,
+    shadowColor: Colors.primary,
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+});

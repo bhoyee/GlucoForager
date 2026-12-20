@@ -8,14 +8,17 @@ const STORAGE_KEYS = {
   prompted: 'meal_reminders_prompted_v1',
   scheduledIds: 'meal_reminders_scheduled_ids_v1',
   times: 'meal_reminders_times_v1',
+  // Meals the user switched off (e.g. ['breakfast']), and meals already logged today.
+  offSlots: 'meal_reminders_off_slots_v1',
+  loggedToday: 'meal_reminders_logged_today_v1',
   dailyGuidanceScheduledIds: 'daily_guidance_scheduled_ids_v1',
   dailyPlanScheduledIds: 'daily_plan_scheduled_ids_v1',
 };
 
 const DEFAULT_TIMES = {
   breakfast: { hour: 8, minute: 0 },
-  lunch: { hour: 13, minute: 0 },
-  dinner: { hour: 19, minute: 0 },
+  lunch: { hour: 12, minute: 30 },
+  dinner: { hour: 18, minute: 30 },
 };
 
 const ANDROID_CHANNEL_ID = 'meal-reminders';
@@ -23,7 +26,6 @@ const DAILY_GUIDANCE_ANDROID_CHANNEL_ID = 'daily-guidance';
 const DAILY_PLAN_ANDROID_CHANNEL_ID = 'daily-plan';
 const SCHEDULE_DAYS_AHEAD = 7;
 const PAST_TRIGGER_GRACE_MS = 60 * 1000;
-const DAILY_GUIDANCE_TIME = { hour: 9, minute: 30 };
 const DAILY_PLAN_TIME = { hour: 7, minute: 30 };
 const PREMIUM_STATUS_STORAGE_KEY = 'home_scan_status';
 
@@ -85,6 +87,40 @@ function normalizeTime(value, fallback) {
   const safeHour = Math.min(23, Math.max(0, Math.floor(hour)));
   const safeMinute = Math.min(59, Math.max(0, Math.floor(minute)));
   return { hour: safeHour, minute: safeMinute };
+}
+
+const dayKey = (date = new Date()) => `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+const reminderId = (item) => (typeof item === 'string' ? item : item?.id);
+const isMealReminder = (title, data) =>
+  data?.kind === 'meal_reminder' ||
+  (typeof title === 'string' && /^time to (scan for|log your) /i.test(title));
+
+export const DEFAULT_MEAL_REMINDER_TIMES = DEFAULT_TIMES;
+
+export async function getMealReminderOffSlots() {
+  const off = await readJson(STORAGE_KEYS.offSlots, []);
+  return Array.isArray(off) ? off.filter((k) => ['breakfast', 'lunch', 'dinner'].includes(k)) : [];
+}
+
+export async function setMealReminderOffSlots(slots) {
+  await writeJson(STORAGE_KEYS.offSlots, Array.isArray(slots) ? slots : []);
+}
+
+/** Called when today's meals are known (Home): no reminder for a meal already logged. */
+export async function markMealSlotsLogged(slots) {
+  const wanted = (slots || []).filter((k) => ['breakfast', 'lunch', 'dinner'].includes(k));
+  const today = dayKey();
+  const prev = await readJson(STORAGE_KEYS.loggedToday, null);
+  const already = prev?.day === today && Array.isArray(prev.slots) ? prev.slots : [];
+  const fresh = wanted.filter((k) => !already.includes(k));
+  if (!fresh.length) return;
+  await writeJson(STORAGE_KEYS.loggedToday, { day: today, slots: [...already, ...fresh] });
+  const scheduled = await readJson(STORAGE_KEYS.scheduledIds, []);
+  if (!Array.isArray(scheduled)) return;
+  const cancel = scheduled.filter((x) => typeof x === 'object' && x?.day === today && fresh.includes(x.meal));
+  await Promise.allSettled(cancel.map((x) => Notifications.cancelScheduledNotificationAsync(x.id)));
+  await writeJson(STORAGE_KEYS.scheduledIds, scheduled.filter((x) => !cancel.includes(x)));
+  debugLog('Skipped reminders for meals already logged', { slots: fresh });
 }
 
 export async function getMealReminderTimes() {
@@ -227,7 +263,7 @@ async function cancelScheduledMealReminders() {
   if (!Array.isArray(ids) || ids.length === 0) return;
   debugLog('Cancelling scheduled reminders by IDs', { count: ids.length, ids });
   await Promise.allSettled(
-    ids.map((id) => Notifications.cancelScheduledNotificationAsync(id))
+    ids.map((item) => Notifications.cancelScheduledNotificationAsync(reminderId(item)))
   );
   await writeJson(STORAGE_KEYS.scheduledIds, []);
 }
@@ -238,10 +274,7 @@ async function cancelOrphanedMealReminders() {
     if (!Array.isArray(scheduled) || scheduled.length === 0) return;
 
     const mealReminderIds = scheduled
-      .filter((item) => {
-        const title = item?.content?.title || '';
-        return typeof title === 'string' && title.toLowerCase().startsWith('time to scan for ');
-      })
+      .filter((item) => isMealReminder(item?.content?.title, item?.content?.data))
       .map((item) => item?.identifier)
       .filter(Boolean);
 
@@ -261,10 +294,12 @@ async function dismissPresentedMealReminders() {
     const presented = await Notifications.getPresentedNotificationsAsync();
     if (!Array.isArray(presented) || presented.length === 0) return;
     const ids = presented
-      .filter((item) => {
-        const title = item?.request?.content?.title || item?.content?.title || '';
-        return typeof title === 'string' && title.toLowerCase().startsWith('time to scan for ');
-      })
+      .filter((item) =>
+        isMealReminder(
+          item?.request?.content?.title || item?.content?.title,
+          item?.request?.content?.data || item?.content?.data
+        )
+      )
       .map((item) => item?.identifier)
       .filter(Boolean);
     await Promise.allSettled(ids.map((id) => Notifications.dismissNotificationAsync(id)));
@@ -303,10 +338,15 @@ export async function scheduleMealReminders(times = null) {
   ];
 
   const ids = [];
+  const offSlots = await getMealReminderOffSlots();
+  const logged = await readJson(STORAGE_KEYS.loggedToday, null);
+  const loggedToday = logged?.day === dayKey() && Array.isArray(logged.slots) ? logged.slots : [];
 
   const now = Date.now();
   for (let dayOffset = 0; dayOffset < SCHEDULE_DAYS_AHEAD; dayOffset += 1) {
     for (const item of pairs) {
+      if (offSlots.includes(item.key)) continue;
+      if (dayOffset === 0 && loggedToday.includes(item.key)) continue;
       const triggerTime = scheduleTimes[item.key] || DEFAULT_TIMES[item.key];
       const target = new Date();
       target.setHours(triggerTime.hour, triggerTime.minute, 0, 0);
@@ -319,8 +359,8 @@ export async function scheduleMealReminders(times = null) {
       try {
         const id = await Notifications.scheduleNotificationAsync({
           content: {
-            title: `Time to scan for ${item.label}`,
-            body: 'Scan ingredients to get diabetes-friendly recipes.',
+            title: `Time to log your ${item.label}`,
+            body: 'Snap a photo or type what you ate. It only takes a few seconds.',
             ...(Platform.OS === 'android' ? { channelId: ANDROID_CHANNEL_ID } : {}),
             data: {
               kind: 'meal_reminder',
@@ -340,7 +380,7 @@ export async function scheduleMealReminders(times = null) {
                   date: target,
                 },
         });
-        ids.push(id);
+        ids.push({ id, meal: item.key, day: dayKey(target) });
       } catch (error) {
         debugLog('Failed to schedule reminder', {
           label: item.label,
@@ -434,69 +474,9 @@ async function cancelOrphanedDailyPlanNotifications() {
 }
 
 export async function scheduleDailyGuidanceNotifications() {
-  const enabled = await getMealRemindersEnabled();
-  if (!enabled) {
-    debugLog('Daily guidance schedule skipped (disabled)');
-    return { scheduled: false, reason: 'disabled' };
-  }
-
-  const hasPermission = await requestMealReminderPermissions();
-  if (!hasPermission) {
-    debugLog('Daily guidance schedule skipped (no permission)');
-    return { scheduled: false, reason: 'no_permission' };
-  }
-
-  await ensureAndroidDailyGuidanceChannel();
   await cancelScheduledDailyGuidanceNotifications();
   await cancelOrphanedDailyGuidanceNotifications();
-
-  const ids = [];
-  const now = Date.now();
-  for (let dayOffset = 0; dayOffset < SCHEDULE_DAYS_AHEAD; dayOffset += 1) {
-    const target = new Date();
-    target.setHours(DAILY_GUIDANCE_TIME.hour, DAILY_GUIDANCE_TIME.minute, 0, 0);
-    target.setDate(target.getDate() + dayOffset);
-
-    if (target.getTime() <= now + PAST_TRIGGER_GRACE_MS) {
-      continue;
-    }
-
-    try {
-      const id = await Notifications.scheduleNotificationAsync({
-        content: {
-          title: 'Daily Guidance',
-          body: "Keep your streak alive - today's challenge is waiting. Tap to finish it.",
-          ...(Platform.OS === 'android' ? { channelId: DAILY_GUIDANCE_ANDROID_CHANNEL_ID } : {}),
-          data: {
-            kind: 'daily_guidance',
-            scheduledFor: target.toISOString(),
-          },
-        },
-        trigger:
-          Platform.OS === 'android'
-            ? {
-                type: Notifications.SchedulableTriggerInputTypes.DATE,
-                date: target,
-                channelId: DAILY_GUIDANCE_ANDROID_CHANNEL_ID,
-              }
-            : {
-                type: Notifications.SchedulableTriggerInputTypes.DATE,
-                date: target,
-              },
-      });
-      ids.push(id);
-    } catch (error) {
-      debugLog('Failed to schedule daily guidance', {
-        dayOffset,
-        target: target.toISOString(),
-        error: `${error?.message || error}`,
-      });
-    }
-  }
-
-  await writeJson(STORAGE_KEYS.dailyGuidanceScheduledIds, ids);
-  debugLog('Scheduled daily guidance', { count: ids.length, ids, time: DAILY_GUIDANCE_TIME });
-  return { scheduled: true };
+  return { scheduled: false, reason: 'retired' };
 }
 
 export async function scheduleDailyPlanNotifications({ isPremium } = {}) {

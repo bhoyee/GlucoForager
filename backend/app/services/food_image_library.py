@@ -54,8 +54,13 @@ def food_key(name: str) -> str:
     return " ".join(words)[:80].strip()
 
 
+# "Squash" is also a vegetable (butternut squash), and soups are eaten, not drunk.
+_NOT_DRINK_WORDS = {"soup", "butternut", "spaghetti", "acorn", "summer", "winter", "kabocha", "delicata", "pattypan"}
+
+
 def _is_drink(key: str) -> bool:
-    return any(w in _DRINK_WORDS for w in key.split())
+    words = set(key.split())
+    return bool(words & _DRINK_WORDS) and not words & _NOT_DRINK_WORDS
 
 
 def describe_food(name: str) -> str | None:

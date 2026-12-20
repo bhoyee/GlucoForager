@@ -730,6 +730,35 @@ def delete_glucose_reading(
     return {"detail": "Deleted"}
 
 
+STREAK_LOOKBACK_DAYS = 120
+
+
+def logging_streak_days(db: Session, user_id: int, today_start: datetime) -> int:
+    """Days in a row with at least one meal or glucose reading, in the user's local days
+    (today_start is local midnight as naive UTC). Today counts once something is logged;
+    until then the streak runs to yesterday, so it isn't lost first thing in the morning."""
+    since = today_start - timedelta(days=STREAK_LOOKBACK_DAYS)
+    times = [
+        t
+        for (t,) in db.query(MealLogEntry.logged_at)
+        .filter(MealLogEntry.user_id == user_id, MealLogEntry.logged_at >= since)
+        .all()
+    ] + [
+        t
+        for (t,) in db.query(GlucoseReading.logged_at)
+        .filter(GlucoseReading.user_id == user_id, GlucoseReading.logged_at >= since)
+        .all()
+    ]
+    # Day 0 is today, -1 yesterday, and so on (future-dated entries count as today).
+    days = {min(0, (t - today_start) // timedelta(days=1)) for t in times if t is not None}
+    day = 0 if 0 in days else -1
+    streak = 0
+    while day in days:
+        streak += 1
+        day -= 1
+    return streak
+
+
 @router.get("/health-log/today")
 def get_today_health_log_summary(
     local_day_start: datetime | None = Query(
@@ -779,6 +808,9 @@ def get_today_health_log_summary(
         "carb_goal_mode": carb_goal_mode,
         "last_reading": _serialize_reading(readings_today[0]) if readings_today else None,
         "glucose": glucose,
+        # Home's Today card: ticks meals off by the time they were logged.
+        "meals": [_serialize_meal(m) for m in meals_today],
+        "logging_streak_days": logging_streak_days(db, current_user.id, today_start),
     }
 
 

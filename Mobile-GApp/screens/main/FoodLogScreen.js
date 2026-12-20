@@ -25,6 +25,7 @@ import { apiFetch } from '../../utils/api';
 import { API_URL } from '../../config/api';
 import { parseServerDate } from '../../utils/dateUtils';
 import { CONTEXT_LABELS, MGDL_PER_MMOL, formatGlucose, getGlucoseUnit, statusMeta } from '../../utils/glucose';
+import { SWAP_CARBS_THRESHOLD, openSwapFor } from '../../utils/mealLogConfirm';
 
 const SOURCE_LABEL = { manual: 'Typed', barcode: 'Barcode', photo: 'Photo', recipe: 'Recipe' };
 const FILTERS = [
@@ -239,6 +240,17 @@ export default function FoodLogScreen() {
             </Text>
           </View>
         </View>
+
+        {item.carbs_g != null && item.carbs_g >= SWAP_CARBS_THRESHOLD ? (
+          <TouchableOpacity
+            style={styles.swapBtn}
+            onPress={() => openSwapFor(navigation, item.description, 'meal_diary')}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="swap-horizontal" size={15} color={Colors.primary} />
+            <Text style={styles.swapText}>Find a lower-carb swap</Text>
+          </TouchableOpacity>
+        ) : null}
 
         <View style={styles.pairBox}>
           {item.before ? renderReadingLine('Before', item.before) : null}
@@ -519,6 +531,8 @@ const styles = StyleSheet.create({
   nudge: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#E8F4F3', borderRadius: 12, padding: 10 },
   nudgeText: { flex: 1, fontSize: 12.5, color: Colors.brandNavy, lineHeight: 17 },
   nudgeBtn: { backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 7 },
+  swapBtn: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, marginTop: 10, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: `${Colors.primary}55`, backgroundColor: `${Colors.primary}0F` },
+  swapText: { fontSize: 13, fontWeight: '800', color: Colors.primary },
   nudgeBtnText: { color: 'white', fontSize: 12, fontWeight: '900' },
   noReading: { fontSize: 12.5, color: Colors.textMuted },
   tip: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'white', borderRadius: 14, borderWidth: 1, borderColor: '#E9ECE4', padding: 12, marginBottom: 6 },
