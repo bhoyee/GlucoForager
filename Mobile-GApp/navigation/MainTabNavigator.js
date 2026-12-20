@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Colors } from '../constants/Colors';
@@ -205,7 +206,9 @@ export default function MainTabNavigator() {
   const insets = useSafeAreaInsets();
   const [isPremium, setIsPremium] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
-  const tabNavRef = useRef(null);
+  // The root stack (this navigator is its "MainTabs" screen). Used by the + sheet: screen
+  // listeners only run when a tab fires an event, and the + button never does.
+  const rootNavigation = useNavigation();
 
   const openLogSheet = () => {
     trackEvent('log_sheet_opened');
@@ -214,7 +217,10 @@ export default function MainTabNavigator() {
   const handleLogSelect = (option) => {
     setLogOpen(false);
     trackEvent('log_sheet_selected', { method: option.key });
-    tabNavRef.current?.navigate('Home', { screen: option.screen, initial: false });
+    rootNavigation.navigate('MainTabs', {
+      screen: 'Home',
+      params: { screen: option.screen, params: option.params, initial: false },
+    });
   };
 
   useEffect(() => {
@@ -299,7 +305,6 @@ export default function MainTabNavigator() {
           tabBarButton: () => <LogTabButton onPress={openLogSheet} />,
         }}
         listeners={({ navigation }) => {
-          tabNavRef.current = navigation;
           return { tabPress: (e) => e.preventDefault() };
         }}
       />
@@ -327,7 +332,6 @@ export default function MainTabNavigator() {
         }}
         listeners={({ navigation, route }) => ({
           tabPress: (e) => {
-            tabNavRef.current = navigation;
             // Always land on the Profile page itself - also when another tab opened a Profile
             // sub-screen (e.g. Shopping list) as the first screen of this stack.
             const state = route?.state;
