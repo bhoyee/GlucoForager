@@ -1036,7 +1036,7 @@ export default function HomeScreen() {
       </View>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: contentBottomPadding + 12 }]}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: contentBottomPadding + 40 }]}
       >
         <View style={styles.hHeader}>
 
@@ -1230,10 +1230,19 @@ export default function HomeScreen() {
                 </TouchableOpacity>
               ))}
             </View>
-            <TouchableOpacity style={styles.hGlucoseLink} onPress={handleOpenLogGlucose} hitSlop={8}>
-              <Ionicons name="water" size={16} color="#2B6CB0" />
-              <Text style={styles.hGlucoseLinkText}>Log glucose</Text>
-              {week?.readings ? <Text style={styles.hGlucoseWeek}> · {insight.text}</Text> : null}
+            <TouchableOpacity style={styles.hGlucoseBtn} onPress={handleOpenLogGlucose} activeOpacity={0.85}>
+              <View style={styles.hGlucoseIcon}>
+                <Ionicons name="water" size={18} color="white" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.hGlucoseLinkText}>Log glucose</Text>
+                {week?.readings ? (
+                  <Text style={styles.hGlucoseWeek} numberOfLines={1}>{insight.text}</Text>
+                ) : (
+                  <Text style={styles.hGlucoseWeek} numberOfLines={1}>Add a blood sugar reading</Text>
+                )}
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#2B6CB0" />
             </TouchableOpacity>
           </View>
 
@@ -1366,12 +1375,14 @@ export default function HomeScreen() {
         {/* One tip a day */}
         <View style={styles.hSection}>
           <TouchableOpacity style={styles.hTipLine} onPress={handleOpenTip} activeOpacity={0.88}>
-            <Ionicons name="bulb" size={18} color={Colors.primary} />
+            <View style={styles.hTipIcon}>
+              <Ionicons name="bulb" size={18} color="white" />
+            </View>
             <Text style={styles.hTipText} numberOfLines={2}>
               <Text style={styles.hTipStrong}>Tip: </Text>
               {todayTip.title}
             </Text>
-            <Ionicons name="chevron-forward" size={16} color={Colors.textLight} />
+            <Ionicons name="chevron-forward" size={16} color="#B7791F" />
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -1499,9 +1510,10 @@ const styles = StyleSheet.create({
   hLogBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: 14, backgroundColor: '#E8F4F3', borderWidth: 1, borderColor: '#CDE7E5' },
   hLogBtnPrimary: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   hLogBtnText: { fontSize: 14, fontWeight: '900', color: Colors.primary },
-  hGlucoseLink: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, alignSelf: 'center', flexWrap: 'wrap', justifyContent: 'center' },
-  hGlucoseLinkText: { fontSize: 13.5, fontWeight: '900', color: '#2B6CB0' },
-  hGlucoseWeek: { fontSize: 12, color: Colors.textLight },
+  hGlucoseBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 14, backgroundColor: '#EBF4FF', borderWidth: 1, borderColor: '#BEE3F8' },
+  hGlucoseIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: '#2B6CB0', alignItems: 'center', justifyContent: 'center' },
+  hGlucoseLinkText: { fontSize: 14.5, fontWeight: '900', color: '#2B6CB0' },
+  hGlucoseWeek: { fontSize: 12, color: '#4A5568', marginTop: 1 },
   hRecapCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, backgroundColor: '#E8F4F3', borderWidth: 1, borderColor: '#BFE0DD' },
   hRecapIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
   hRecapTitle: { fontSize: 15, fontWeight: '900', color: Colors.brandNavy },
@@ -1510,9 +1522,10 @@ const styles = StyleSheet.create({
   hCookBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 11, borderRadius: 14, backgroundColor: 'white', borderWidth: 1, borderColor: '#E2E8E0' },
   hCookText: { fontSize: 13, fontWeight: '800', color: Colors.brandNavy, flexShrink: 1 },
   hFreeSmall: { fontSize: 12, color: Colors.textLight, textAlign: 'center', marginTop: 10 },
-  hTipLine: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 16, backgroundColor: 'white', borderWidth: 1, borderColor: '#E9ECE4' },
+  hTipLine: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, backgroundColor: '#FFF8E1', borderWidth: 1, borderColor: '#F6E05E' },
+  hTipIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: '#D69E2E', alignItems: 'center', justifyContent: 'center' },
   hTipText: { flex: 1, fontSize: 13.5, color: Colors.brandNavy, lineHeight: 19 },
-  hTipStrong: { fontWeight: '900', color: Colors.primary },
+  hTipStrong: { fontWeight: '900', color: '#975A16' },
   hStreakText: { fontSize: 13, fontWeight: '800', color: '#C05621' },
   hMoveRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   hMoveIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
