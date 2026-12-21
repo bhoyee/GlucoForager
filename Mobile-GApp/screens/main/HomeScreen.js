@@ -1237,9 +1237,9 @@ export default function HomeScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.hGlucoseLinkText}>Log glucose</Text>
                 {week?.readings ? (
-                  <Text style={styles.hGlucoseWeek} numberOfLines={1}>{insight.text}</Text>
+                  <Text style={styles.hGlucoseWeek}>{insight.text}</Text>
                 ) : (
-                  <Text style={styles.hGlucoseWeek} numberOfLines={1}>Add a blood sugar reading</Text>
+                  <Text style={styles.hGlucoseWeek}>Add a blood sugar reading</Text>
                 )}
               </View>
               <Ionicons name="chevron-forward" size={18} color="#2B6CB0" />
@@ -1358,8 +1358,8 @@ export default function HomeScreen() {
                 <Ionicons name="camera" size={17} color="white" />
               </View>
               <View style={styles.hCookCopy}>
-                <Text style={[styles.hCookText, { color: '#9C4221' }]} numberOfLines={1}>Scan my fridge</Text>
-                <Text style={styles.hCookSub} numberOfLines={1}>Recipes from a photo</Text>
+                <Text style={[styles.hCookText, { color: '#9C4221' }]}>Scan my fridge</Text>
+                <Text style={styles.hCookSub}>Recipes from a photo</Text>
               </View>
             </TouchableOpacity>
             <TouchableOpacity style={[styles.hCookBtn, styles.hCookType]} onPress={handleManualInputPress} activeOpacity={0.88}>
@@ -1367,8 +1367,8 @@ export default function HomeScreen() {
                 <Ionicons name="list" size={17} color="white" />
               </View>
               <View style={styles.hCookCopy}>
-                <Text style={[styles.hCookText, { color: '#553C9A' }]} numberOfLines={1}>My ingredients</Text>
-                <Text style={styles.hCookSub} numberOfLines={1}>Recipes from a list</Text>
+                <Text style={[styles.hCookText, { color: '#553C9A' }]}>My ingredients</Text>
+                <Text style={styles.hCookSub}>Recipes from a list</Text>
               </View>
             </TouchableOpacity>
           </View>
@@ -1529,13 +1529,13 @@ const styles = StyleSheet.create({
   hRecapTitle: { fontSize: 15, fontWeight: '900', color: Colors.brandNavy },
   hRecapText: { fontSize: 12.5, color: '#4A5568', marginTop: 2 },
   hCookRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  hCookBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9, paddingVertical: 11, paddingHorizontal: 10, borderRadius: 16, borderWidth: 1 },
-  hCookCopy: { flex: 1, minWidth: 0 },
+  hCookBtn: { flex: 1, alignItems: 'center', gap: 6, paddingVertical: 11, paddingHorizontal: 8, borderRadius: 16, borderWidth: 1 },
+  hCookCopy: { alignSelf: 'stretch' },
   hCookFridge: { backgroundColor: '#FFF4EA', borderColor: '#FBD38D' },
   hCookType: { backgroundColor: '#F5F0FF', borderColor: '#D6BCFA' },
   hCookIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  hCookText: { fontSize: 14, fontWeight: '900' },
-  hCookSub: { fontSize: 11.5, color: '#4A5568', marginTop: 1 },
+  hCookText: { fontSize: 14, fontWeight: '900', textAlign: 'center' },
+  hCookSub: { fontSize: 11.5, color: '#4A5568', marginTop: 1, textAlign: 'center' },
   hFreeSmall: { fontSize: 12, color: Colors.textLight, textAlign: 'center', marginTop: 10 },
   hTipLine: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, backgroundColor: '#FFF8E1', borderWidth: 1, borderColor: '#F6E05E' },
   hTipIcon: { width: 34, height: 34, borderRadius: 10, backgroundColor: '#D69E2E', alignItems: 'center', justifyContent: 'center' },

@@ -83,10 +83,10 @@ export default function HeroSection({ onDownloadClick }) {
           <div className="flex justify-center lg:justify-end lg:pr-6 xl:pr-10">
             <div className="relative w-full max-w-[360px] sm:max-w-[420px] md:max-w-[460px] lg:max-w-[500px] transform-gpu transition-transform duration-300 hover:-translate-y-2">
               <Image
-                src="/screenshots/home-hero.png"
-                alt="GlucoForager home screen with today's carb goal, and a barcode scan showing a diabetes-friendly verdict"
-                width={458}
-                height={545}
+                src="/screenshots/home-hero-v2.webp"
+                alt="GlucoForager home screen with today's carbs, glucose and meals, and a barcode scan showing a diabetes-friendly verdict"
+                width={1374}
+                height={1635}
                 sizes="(min-width: 1024px) 500px, 90vw"
                 priority
                 className="h-auto w-full drop-shadow-2xl"
