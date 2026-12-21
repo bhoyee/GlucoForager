@@ -805,6 +805,14 @@ export default function AdminUserDetail() {
                   <div className="admin-kv-value">{displayPlatform}</div>
                 </div>
                 <div className="admin-kv-row">
+                  <div className="admin-kv-label">Heard about us from</div>
+                  <div className="admin-kv-value">
+                    {user.heard_from
+                      ? `${({ tiktok: 'TikTok', instagram: 'Instagram', facebook: 'Facebook', google: 'Google search', app_store: 'App / Play Store search', friend: 'A friend', other: 'Other' })[user.heard_from] || user.heard_from}${user.heard_from_other ? `: ${user.heard_from_other}` : ''}`
+                      : 'Not answered'}
+                  </div>
+                </div>
+                <div className="admin-kv-row">
                   <div className="admin-kv-label">App version</div>
                   <div className="admin-kv-value">{user.registered_app_version || '--'}</div>
                 </div>

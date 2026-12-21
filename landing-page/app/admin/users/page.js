@@ -43,6 +43,22 @@ const STAT_ICONS = {
   spark: 'M12 3v4m0 10v4M3 12h4m10 0h4M6 6l2.5 2.5m7 7L18 18M6 18l2.5-2.5m7-7L18 6',
 };
 
+// Answers to the app's one-time "How did you hear about us?" question.
+const HEARD_FROM_LABELS = {
+  tiktok: 'TikTok',
+  instagram: 'Instagram',
+  facebook: 'Facebook',
+  google: 'Google search',
+  app_store: 'App / Play Store search',
+  friend: 'A friend',
+  other: 'Other',
+};
+const heardFromLabel = (user) => {
+  if (!user?.heard_from) return '—';
+  const label = HEARD_FROM_LABELS[user.heard_from] || user.heard_from;
+  return user.heard_from === 'other' && user.heard_from_other ? `${label}: ${user.heard_from_other}` : label;
+};
+
 // One stat card: accent bar, label, big number, share of all users and a one-line hint.
 function StatCard({ label, value, hint, accent, icon, total, live, active, onClick }) {
   const pct = total ? Math.round((Number(value || 0) / total) * 100) : null;
@@ -99,6 +115,7 @@ export default function AdminUsersPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [platformSummary, setPlatformSummary] = useState({ ios: 0, android: 0, total: 0 });
+  const [heardSummary, setHeardSummary] = useState({ counts: {}, answered: 0 });
   const [accessSummary, setAccessSummary] = useState({
     legacy_grace: 0,
     trialing: 0,
@@ -202,6 +219,20 @@ export default function AdminUsersPage() {
     }
   }, [token, router]);
 
+  const loadHeardSummary = useCallback(async () => {
+    if (!token) return;
+    try {
+      const response = await fetch(`${API_URL}/api/admin/users/heard-from-summary`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) return;
+      const data = await response.json().catch(() => ({}));
+      setHeardSummary({ counts: data.counts || {}, answered: Number(data.answered || 0) });
+    } catch {
+      // Optional panel.
+    }
+  }, [token]);
+
   const loadAccessSummary = useCallback(async () => {
     if (!token) return;
     try {
@@ -240,7 +271,8 @@ export default function AdminUsersPage() {
     loadUsers();
     loadPlatformSummary();
     loadAccessSummary();
-  }, [token, loadUsers, loadPlatformSummary, loadAccessSummary]);
+    loadHeardSummary();
+  }, [token, loadUsers, loadPlatformSummary, loadAccessSummary, loadHeardSummary]);
 
   useEffect(() => {
     if (!autoRefresh) return undefined;
@@ -248,9 +280,10 @@ export default function AdminUsersPage() {
       loadUsers({ silent: true });
       loadPlatformSummary();
       loadAccessSummary();
+      loadHeardSummary();
     }, 20000);
     return () => clearInterval(timer);
-  }, [autoRefresh, loadUsers, loadPlatformSummary, loadAccessSummary]);
+  }, [autoRefresh, loadUsers, loadPlatformSummary, loadAccessSummary, loadHeardSummary]);
 
   const downloadUsersExcel = async () => {
     if (!token || exportingUsers) return;
@@ -578,6 +611,28 @@ export default function AdminUsersPage() {
         ))}
       </div>
 
+      {/* "How did you hear about us?" - asked once in the app from Dec 2026. */}
+      <div className="admin-card" style={{ padding: 16, marginBottom: 18 }}>
+        <h3 style={{ margin: '0 0 4px', fontSize: 16 }}>How users heard about us</h3>
+        <p className="admin-help" style={{ margin: '0 0 10px' }}>
+          {heardSummary.answered} answered · {heardSummary.counts.not_answered || 0} not answered yet (asked once in the app)
+        </p>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {Object.entries(HEARD_FROM_LABELS)
+            .map(([key, label]) => [key, label, Number(heardSummary.counts[key] || 0)])
+            .sort((a, b) => b[2] - a[2])
+            .map(([key, label, count]) => (
+              <span
+                key={key}
+                style={{ padding: '6px 12px', borderRadius: 999, background: count ? '#ecfeff' : '#f1f5f9', color: count ? '#0e7490' : '#64748b', fontWeight: 700, fontSize: 13 }}
+              >
+                {label}: {count}
+                {heardSummary.answered && count ? ` (${Math.round((count / heardSummary.answered) * 100)}%)` : ''}
+              </span>
+            ))}
+        </div>
+      </div>
+
       <div className="admin-toolbar">
         <input
           type="text"
@@ -706,6 +761,10 @@ export default function AdminUsersPage() {
                           <span>{platformLabel}</span>
                         </div>
                         <div className="admin-mobile-user-detail">
+                          <span className="admin-mobile-detail-label">Heard from:</span>
+                          <span>{heardFromLabel(user)}</span>
+                        </div>
+                        <div className="admin-mobile-user-detail">
                           <span className="admin-mobile-detail-label">Active days:</span>
                           <span>{user.active_days ?? '—'}</span>
                         </div>
@@ -789,6 +848,7 @@ export default function AdminUsersPage() {
                       <th>User</th>
                       <th>Email</th>
                       <th>Platform</th>
+                      <th>Heard from</th>
                       <th>Access</th>
                       <th>Access until</th>
                       <th>Joined</th>
@@ -810,6 +870,7 @@ export default function AdminUsersPage() {
                           <td>{user.full_name || '--'}</td>
                           <td>{user.email}</td>
                           <td>{platformLabel}</td>
+                          <td>{heardFromLabel(user)}</td>
                           <td>
                             {renderAccessBadge(user)}
                           </td>

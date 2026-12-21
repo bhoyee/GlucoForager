@@ -802,6 +802,8 @@ def list_users(
                 "permanent_delete_at": permanent_delete_at(user),
                 **access_payload,
                 "last_active_at": user.last_active_at.replace(tzinfo=timezone.utc) if user.last_active_at else None,
+                "heard_from": user.heard_from,
+                "heard_from_other": user.heard_from_other,
                 "active_days": user_active_days,
                 "action_count": user_action_count,
                 "created_at": user.created_at,
@@ -823,6 +825,22 @@ def users_platform_summary(
     current_admin: AdminUser = Depends(get_current_admin),  # noqa: ARG001
 ):
     return _get_user_platform_counts(db)
+
+
+@router.get("/users/heard-from-summary")
+def users_heard_from_summary(
+    db: Session = Depends(get_db),
+    current_admin: AdminUser = Depends(get_current_admin),  # noqa: ARG001
+):
+    """Answers to "How did you hear about us?" (accounts not deleted)."""
+    rows = (
+        db.query(User.heard_from, func.count(User.id))
+        .filter(User.deleted_at.is_(None))
+        .group_by(User.heard_from)
+        .all()
+    )
+    counts = {(source or "not_answered"): count for source, count in rows}
+    return {"counts": counts, "answered": sum(v for k, v in counts.items() if k != "not_answered")}
 
 
 @router.get("/users/access-summary")
@@ -1117,6 +1135,9 @@ def get_user_detail(
         "permanent_delete_at": permanent_delete_at(user),
         **access_payload,
         "last_active_at": user.last_active_at,
+        "heard_from": user.heard_from,
+        "heard_from_other": user.heard_from_other,
+        "heard_from_at": user.heard_from_at,
         "created_at": user.created_at,
         "subscriptions": [
             {
