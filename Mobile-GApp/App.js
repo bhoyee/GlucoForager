@@ -23,6 +23,7 @@ import ServiceStatusBanner from './components/ServiceStatusBanner';
 import RatingPrompt from './components/RatingPrompt';
 import { AFTER_MEAL_CHECK_TYPE } from './utils/afterMealCheck';
 import NotificationPrompt, { NOTIFICATION_PROMPT_KEY } from './components/NotificationPrompt';
+import HeardFromPrompt, { shouldAskHeardFrom } from './components/HeardFromPrompt';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Import screens
@@ -150,6 +151,9 @@ function AppNavigator() {
   const [minimumSplashDone, setMinimumSplashDone] = useState(false);
   const [updatePrompt, setUpdatePrompt] = useState(null);
   const [mealPromptVisible, setMealPromptVisible] = useState(false);
+  // First open after sign-up: "How did you hear about us?", then the notification prompt.
+  const [heardFromVisible, setHeardFromVisible] = useState(false);
+  const [promptStep, setPromptStep] = useState(0);
 
   // Handles taps while the app is running, and the tap that cold-started it.
   useEffect(() => {
@@ -197,6 +201,14 @@ function AppNavigator() {
 
     const run = async () => {
       try {
+        if (promptStep === 0) {
+          const ask = await shouldAskHeardFrom().catch(() => false);
+          if (cancelled) return;
+          if (ask) {
+            setHeardFromVisible(true);
+            return;
+          }
+        }
         const [enabled, prompted] = await Promise.all([
           getMealRemindersEnabled(),
           AsyncStorage.getItem(NOTIFICATION_PROMPT_KEY).then((v) => v === '1'),
@@ -213,7 +225,7 @@ function AppNavigator() {
     return () => {
       cancelled = true;
     };
-  }, [isLoading, minimumSplashDone, needsFoodProfileOnboarding, updatePrompt?.available, userToken]);
+  }, [isLoading, minimumSplashDone, needsFoodProfileOnboarding, promptStep, updatePrompt?.available, userToken]);
 
   // Cold start: keep the branded splash over the app until Home has its first data (max 5s),
   // then fade it out - no blank "Loading..." screen in between.
@@ -261,6 +273,14 @@ function AppNavigator() {
       }}
     >
     <AnalyticsBoundary>
+      <HeardFromPrompt
+        visible={heardFromVisible}
+        onClose={() => {
+          setHeardFromVisible(false);
+          // Give the first sheet time to fade before the notification prompt.
+          setTimeout(() => setPromptStep(1), 600);
+        }}
+      />
       <NotificationPrompt visible={mealPromptVisible} onClose={() => setMealPromptVisible(false)} />
       <Modal
         transparent

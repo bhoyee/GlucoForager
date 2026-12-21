@@ -103,6 +103,37 @@ def update_notification_settings(
     return {"evening_summary_enabled": current_user.evening_summary_enabled}
 
 
+HEARD_FROM_CHOICES = ("tiktok", "instagram", "facebook", "google", "app_store", "friend", "other")
+
+
+class HeardFromAnswer(BaseModel):
+    source: str = Field(..., max_length=20)
+    other: str | None = Field(None, max_length=120)
+
+
+@router.get("/heard-from")
+def get_heard_from(current_user: User = Depends(get_current_user)):
+    return {"heard_from": current_user.heard_from, "choices": list(HEARD_FROM_CHOICES)}
+
+
+@router.put("/heard-from")
+def set_heard_from(
+    payload: HeardFromAnswer,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    source = payload.source.strip().lower()
+    if source not in HEARD_FROM_CHOICES:
+        raise HTTPException(status_code=422, detail={"code": "invalid_choice", "message": "Pick one of the options."})
+    other = (payload.other or "").strip()[:120] if source == "other" else ""
+    current_user.heard_from = source
+    current_user.heard_from_other = other or None
+    current_user.heard_from_at = datetime.utcnow()
+    db.add(current_user)
+    db.commit()
+    return {"heard_from": current_user.heard_from}
+
+
 @router.post("/country")
 def answer_country(
     payload: CountryAnswer,

@@ -72,6 +72,10 @@ class User(Base):
     evening_summary_enabled = Column(Boolean, nullable=False, default=True, server_default="true")
     # The user's local date the last evening summary was handled, so it goes once a day.
     evening_summary_sent_on = Column(Date, nullable=True)
+    # "How did you hear about us?" - asked once in the app (see app_region.HEARD_FROM_CHOICES).
+    heard_from = Column(String(20), nullable=True)
+    heard_from_other = Column(String(120), nullable=True)
+    heard_from_at = Column(DateTime, nullable=True)
 
     searches = relationship("SearchLog", back_populates="user", cascade="all, delete-orphan")
     subscriptions = relationship("Subscription", back_populates="user")
