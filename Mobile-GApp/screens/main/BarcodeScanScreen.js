@@ -210,6 +210,9 @@ export default function BarcodeScanScreen() {
           >
             <Text style={styles.modeOptionText}>Photo</Text>
           </TouchableOpacity>
+          <TouchableOpacity style={styles.modeOption} onPress={() => navigation.replace('MenuScan')}>
+            <Text style={styles.modeOptionText}>Menu</Text>
+          </TouchableOpacity>
         </View>
         <TouchableOpacity
           style={styles.headerButton}
@@ -307,7 +310,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     padding: 3,
   },
-  modeOption: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
+  modeOption: { paddingHorizontal: 8, paddingVertical: 8, borderRadius: 999 },
   modeOptionActive: { backgroundColor: 'white' },
   modeOptionText: { color: 'rgba(255,255,255,0.75)', fontSize: 13, fontWeight: '700' },
   modeOptionTextActive: { color: Colors.primaryDark, fontSize: 13, fontWeight: '800' },

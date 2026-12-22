@@ -363,6 +363,9 @@ export default function ScanScreen() {
           >
             <Text style={styles.modeOptionText}>Photo</Text>
           </TouchableOpacity>
+          <TouchableOpacity style={styles.modeOption} onPress={() => navigation.replace('MenuScan')}>
+            <Text style={styles.modeOptionText}>Menu</Text>
+          </TouchableOpacity>
         </View>
         <TouchableOpacity
           style={styles.flashButton}
@@ -627,7 +630,7 @@ const styles = StyleSheet.create({
     padding: 3,
   },
   modeOption: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 8,
     paddingVertical: 8,
     borderRadius: 999,
   },
