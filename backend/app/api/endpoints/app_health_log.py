@@ -15,7 +15,7 @@ from ...models.user import User
 from ...services.cache_service import CacheService
 from ...services import glucose_insights, glucose_targets, meal_diary
 from ...services.meal_carb_estimate import MODEL as MEAL_ESTIMATE_MODEL, estimate_meal_carbs
-from ...services.diabetes_food_note import build_diabetes_note
+from ...services.diabetes_food_note import build_diabetes_note, reconcile_with_impact
 from ...services import food_label, geo_country, glucose_impact
 from ...services.user_activity_service import add_user_activity
 from ..dependencies import get_current_user
@@ -976,6 +976,12 @@ def lookup_barcode(
         if impact:
             impact["portion"] = "per serving" if basis is per_serving else ("per 100ml" if result.get("is_drink") else "per 100g")
         result["glucose_impact"] = impact
+        # Keep the verdict consistent with the impact chart and the serving's share of a meal.
+        result["diabetes_note"] = reconcile_with_impact(
+            result.get("diabetes_note"), impact,
+            pct_of_meal=(result.get("meal_share") or {}).get("pct_of_meal"),
+            per_serving=basis is per_serving,
+        )
         result["last_time"] = glucose_impact.last_actual_reading(db, current_user, result.get("name"))
     # Feature-usage tracking (admin Activity chart). Never fail the lookup over it.
     add_user_activity(
