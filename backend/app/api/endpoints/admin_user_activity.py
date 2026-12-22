@@ -27,6 +27,16 @@ def _utc_iso(value):
     return f"{raw}Z"
 
 
+def _event_type_condition(event_type: str):
+    """Filter value from the admin event dropdown. "ai.request:menu_scan" narrows
+    AI requests to one request_type; anything else is an exact event name."""
+    value = str(event_type).strip()
+    name, _, request_type = value.partition(":")
+    if name == "ai.request" and request_type:
+        return and_(UserActivityEvent.event_type == name, _request_type_sql() == request_type)
+    return UserActivityEvent.event_type == value
+
+
 def _is_recipe_image_ai_event(event: UserActivityEvent) -> bool:
     metadata = event.metadata_json or {}
     return (
@@ -98,7 +108,7 @@ def recent_user_activity(
     if user_id is not None:
         query = query.filter(UserActivityEvent.user_id == int(user_id))
     if event_type:
-        query = query.filter(UserActivityEvent.event_type == str(event_type).strip())
+        query = query.filter(_event_type_condition(event_type))
 
     rows = (
         query.order_by(UserActivityEvent.created_at.desc(), UserActivityEvent.id.desc())
@@ -138,7 +148,7 @@ def list_user_activity(
     if user_id is not None:
         query = query.filter(UserActivityEvent.user_id == int(user_id))
     if event_type:
-        query = query.filter(UserActivityEvent.event_type == str(event_type).strip())
+        query = query.filter(_event_type_condition(event_type))
     if source:
         query = query.filter(UserActivityEvent.source == str(source).strip())
     if q and q.strip():
@@ -206,7 +216,7 @@ def delete_all_user_activity(
     if payload.user_id is not None:
         query = query.filter(UserActivityEvent.user_id == int(payload.user_id))
     if payload.event_type:
-        query = query.filter(UserActivityEvent.event_type == payload.event_type.strip())
+        query = query.filter(_event_type_condition(payload.event_type))
     if payload.source:
         query = query.filter(UserActivityEvent.source == payload.source.strip())
     if payload.q and payload.q.strip():
@@ -237,6 +247,7 @@ FEATURE_DEFS: list[tuple[str, str, str, str | None]] = [
     ("fridge_scan", "Fridge scans", "scan_analysis.started", None),
     ("glucoguide", "GlucoGuide questions", "ai.request", "agent"),
     ("food_scan", "Food photo scans", "ai.request", "food_scan"),
+    ("menu_scan", "Menu scans", "ai.request", "menu_scan"),
     ("barcode", "Barcode scans", "barcode.scanned", None),
     ("swaps", "Food swaps", "ai.request", "swaps"),
     ("meal_plan", "Meal plans", "daily_plan.created", None),
@@ -351,6 +362,7 @@ USER_FEATURE_GROUPS: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = [
     ("recipes", "Recipe ideas", ("recipe_generation.",), ("text", "recipes")),
     ("fridge_scan", "Fridge scans", ("scan_analysis.",), ("vision", "vision_batch")),
     ("food_scan", "Food photo scans", (), ("food_scan", "meal_estimate")),
+    ("menu_scan", "Menu scans", (), ("menu_scan",)),
     ("barcode", "Barcode scans", ("barcode.",), ()),
     ("glucoguide", "GlucoGuide AI", (), ("agent",)),
     ("swaps", "Food swaps", (), ("swaps",)),
@@ -371,6 +383,7 @@ _USE_EVENTS = {
     "recipes": ("recipe_generation.started", None),
     "fridge_scan": ("scan_analysis.started", None),
     "food_scan": ("ai.request", ("food_scan", "meal_estimate")),
+    "menu_scan": ("ai.request", ("menu_scan",)),
     "barcode": ("barcode.scanned", None),
     "glucoguide": ("ai.request", ("agent",)),
     "swaps": ("ai.request", ("swaps",)),
@@ -387,6 +400,7 @@ _USE_EVENTS = {
 
 _AI_LABELS = {
     "food_scan": "Scanned a food photo",
+    "menu_scan": "Scanned a restaurant menu",
     "meal_estimate": "Estimated a meal's carbs",
     "text": "AI wrote recipe ideas",
     "vision": "AI read a fridge photo",
