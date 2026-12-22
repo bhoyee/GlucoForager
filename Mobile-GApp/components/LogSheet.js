@@ -10,6 +10,7 @@ const OPTIONS = [
   { key: 'type', screen: 'LogMeal', icon: 'create', color: '#2C8632', title: 'Type what you ate', sub: 'e.g. "2 eggs and toast"' },
   { key: 'barcode', screen: 'BarcodeScan', icon: 'barcode-outline', color: '#6B46C1', title: 'Scan a barcode', sub: 'Packaged food' },
   { key: 'glucose', screen: 'LogGlucose', icon: 'water', color: '#2B6CB0', title: 'Log glucose', sub: 'Your blood sugar reading' },
+  { key: 'menu', screen: 'MenuScan', icon: 'restaurant', color: '#B83280', title: 'Scan a restaurant menu', sub: 'Your best picks before you order' },
   { key: 'fridge', screen: 'ScanMain', icon: 'nutrition', color: '#C05621', title: 'Scan your fridge or pantry', sub: 'Get low-carb recipes from what you have' },
 ];
 

@@ -28,6 +28,7 @@ import ScanProcessingScreen from '../screens/main/ScanProcessingScreen';
 import StartCookingScreen from '../screens/main/StartCookingScreen';
 import RecentRecipesScreen from '../screens/main/RecentRecipesScreen';
 import EatNowScreen from '../screens/main/EatNowScreen';
+import MenuScanScreen from '../screens/main/MenuScanScreen';
 import CarbSwapsScreen from '../screens/main/CarbSwapsScreen';
 import ChallengeScreen from '../screens/main/ChallengeScreen';
 import LogMealScreen from '../screens/main/LogMealScreen';
@@ -89,6 +90,7 @@ function HomeStackNavigator() {
       <HomeStack.Screen name="TipsArchive" component={TipsArchiveScreen} />
       <HomeStack.Screen name="PhotoScan" component={PhotoScanScreen} />
       <HomeStack.Screen name="BarcodeScan" component={BarcodeScanScreen} />
+      <HomeStack.Screen name="MenuScan" component={MenuScanScreen} />
       <HomeStack.Screen name="ScanMain" component={ScanScreen} />
     </HomeStack.Navigator>
   );
@@ -107,6 +109,7 @@ function ScanStackNavigator() {
       <ScanStack.Screen name="ScanMain" component={ScanScreen} />
       <ScanStack.Screen name="BarcodeScan" component={BarcodeScanScreen} />
       <ScanStack.Screen name="PhotoScan" component={PhotoScanScreen} />
+      <ScanStack.Screen name="MenuScan" component={MenuScanScreen} />
       <ScanStack.Screen name="LogMeal" component={LogMealScreen} />
       <ScanStack.Screen name="ScanProcessing" component={ScanProcessingScreen} />
       <ScanStack.Screen name="ScanResults" component={ScanResultsScreen} />
@@ -131,6 +134,7 @@ function RecipesStackNavigator() {
       <RecipesStack.Screen name="ShoppingList" component={ShoppingListScreen} />
       <RecipesStack.Screen name="ManualInput" component={ManualInputScreen} />
       <RecipesStack.Screen name="ScanMain" component={ScanScreen} />
+      <RecipesStack.Screen name="MenuScan" component={MenuScanScreen} />
       <RecipesStack.Screen name="ScanProcessing" component={ScanProcessingScreen} />
       <RecipesStack.Screen name="ScanResults" component={ScanResultsScreen} />
       <RecipesStack.Screen name="RecipeResults" component={RecipeResultsScreen} />
