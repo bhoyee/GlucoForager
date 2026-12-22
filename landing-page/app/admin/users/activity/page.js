@@ -192,6 +192,8 @@ export default function AdminUserActivityPage() {
           <option value="auth.logout">Logout</option>
           <option value="recipe_generation.started">Recipe generation</option>
           <option value="ai.request">AI request</option>
+          <option value="ai.request:food_scan">Food photo scan</option>
+          <option value="ai.request:menu_scan">Menu scan</option>
           <option value="daily_plan.created">Daily plan created</option>
           <option value="daily_plan.updated">Daily plan updated</option>
           <option value="favorite.saved">Favorite saved</option>

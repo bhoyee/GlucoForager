@@ -583,7 +583,7 @@ export default function AdminNotificationsPage() {
             />
           </div>
           <div className="admin-field">
-            <label>Food photo scans / week</label>
+            <label>Food photo & menu scans / week</label>
             <input
               type="number"
               min={0}

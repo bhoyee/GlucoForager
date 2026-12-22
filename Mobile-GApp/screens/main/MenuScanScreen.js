@@ -66,7 +66,7 @@ function DishCard({ dish, onHaveIt, saving }) {
           <Text style={styles.carbPillText}>
             {dish.carbs_min_g === dish.carbs_max_g ? `~${dish.carbs_g}` : `${dish.carbs_min_g}–${dish.carbs_max_g}`} g
           </Text>
-          <Text style={styles.carbPillSub}>carbs</Text>
+          <Text style={styles.carbPillSub}>est. carbs</Text>
         </View>
       </View>
       {dish.tip ? (
@@ -256,6 +256,12 @@ export default function MenuScanScreen() {
           </View>
         </View>
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 120 }}>
+          <View style={styles.estNote}>
+            <Ionicons name="information-circle-outline" size={17} color="#2B6CB0" />
+            <Text style={styles.estText}>
+              Carbs are <Text style={{ fontWeight: '800' }}>estimates</Text> for a typical restaurant portion. Portions vary.
+            </Text>
+          </View>
           {result.unreadable_pages?.length ? (
             <View style={styles.warn}>
               <Ionicons name="eye-off-outline" size={16} color="#975A16" />
@@ -282,7 +288,7 @@ export default function MenuScanScreen() {
             );
           })}
           <Text style={styles.disclaimer}>
-            Carbs are estimates for a typical restaurant portion and can vary. Not medical advice.
+            Estimates only, not medical advice. Check with your care team about your own needs.
           </Text>
           <TouchableOpacity style={styles.againBtn} onPress={startOver}>
             <Ionicons name="camera-outline" size={18} color={Colors.primary} />
@@ -416,6 +422,8 @@ const styles = StyleSheet.create({
   resBack: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   resTitle: { fontSize: 18, fontWeight: '900', color: Colors.brandNavy },
   resSub: { fontSize: 12.5, color: '#4A5568', marginTop: 2 },
+  estNote: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: '#EBF4FF', borderWidth: 1, borderColor: '#BEE3F8', marginBottom: 12 },
+  estText: { flex: 1, fontSize: 13, color: '#2A4365', lineHeight: 18 },
   warn: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderRadius: 12, backgroundColor: '#FFF8E1', borderWidth: 1, borderColor: '#F6E05E', marginBottom: 12 },
   warnText: { flex: 1, fontSize: 13, color: '#744210' },
   group: { borderRadius: 18, borderWidth: 1, padding: 12, marginBottom: 14 },

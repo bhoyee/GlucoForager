@@ -46,6 +46,7 @@ class FeatureUsageTest(unittest.TestCase):
         ev(self.u1, "ai.request", now, {"request_type": "agent"})
         ev(self.u1, "ai.request", now, {"request_type": "recipe_image"})
         ev(self.u1, "barcode.scanned", now, {"found": True})
+        ev(self.u2, "ai.request", now, {"request_type": "menu_scan"})
         ev(self.u1, "push_token.updated", now)
         # Previous period: one recipe generation.
         ev(self.u1, "recipe_generation.started", last_week)
@@ -66,12 +67,32 @@ class FeatureUsageTest(unittest.TestCase):
         self.assertEqual(by_key["recipes"]["change_pct"], 100)
         self.assertEqual(by_key["glucoguide"]["uses"], 1)
         self.assertEqual(by_key["barcode"]["uses"], 1)
+        self.assertEqual(by_key["menu_scan"]["uses"], 1)
+        self.assertEqual(by_key["menu_scan"]["users"], 1)
+        self.assertEqual(by_key["menu_scan"]["label"], "Menu scans")
         self.assertEqual(data["active_users"], 2)
         # Ranked by uses; recipe images / push tokens counted nowhere.
         self.assertEqual(data["features"][0]["key"], "recipes")
-        self.assertEqual(sum(f["uses"] for f in data["features"]), 4)
+        self.assertEqual(sum(f["uses"] for f in data["features"]), 5)
         self.assertEqual(len(data["dates"]), 7)
         self.assertEqual(sum(data["series"]["recipes"]), 2)
+
+    def test_menu_scan_is_its_own_feature_on_the_user_page(self):
+        from app.api.endpoints.admin_user_activity import is_technical_event, user_event_feature
+
+        self.assertEqual(user_event_feature("ai.request", {"request_type": "menu_scan"}), "menu_scan")
+        self.assertFalse(is_technical_event("ai.request", {"request_type": "menu_scan"}))
+
+    def test_event_filter_can_pick_one_ai_request_type(self):
+        from app.api.endpoints.admin_user_activity import list_user_activity
+
+        menu = list_user_activity(event_type="ai.request:menu_scan", db=self.db, current_staff=None)
+        self.assertEqual(menu["total"], 1)
+        self.assertEqual(menu["items"][0]["event_type"], "ai.request")
+        every_ai = list_user_activity(event_type="ai.request", db=self.db, current_staff=None)
+        self.assertGreater(every_ai["total"], 1)
+        barcode = list_user_activity(event_type="barcode.scanned", db=self.db, current_staff=None)
+        self.assertEqual(barcode["total"], 1)
 
     def test_unsupported_range_falls_back_to_7_days(self):
         from app.api.endpoints.admin_user_activity import feature_usage
