@@ -57,3 +57,35 @@ def build_diabetes_note(
         "nova_group": nova_group,
         "nutriscore_grade": nutriscore_grade,
     }
+
+
+_VERDICT_RANK = {"good_fit": 0, "moderate": 1, "use_caution": 2}
+
+
+def reconcile_with_impact(note: dict | None, impact: dict | None, *, pct_of_meal: float | None = None,
+                          per_serving: bool = True) -> dict | None:
+    """Raise the verdict so it never contradicts the glucose-impact estimate or the meal's carb
+    load shown on the same screen. A plate of pasta can pass every sugar/fibre/processing check
+    and still be a sharp rise: before this it showed "Good choice" above a "Sharp rise" chart.
+
+    per_serving=False means the numbers are per 100g (no serving size known): 100g is often not
+    a real portion (dry oats, crackers), so a sharp rise there only lifts the verdict to
+    "moderate" (mind the portion), never to "use caution"."""
+    if not note or note.get("verdict") not in _VERDICT_RANK:
+        return note
+    level = (impact or {}).get("impact")
+    floor = "good_fit"
+    flags = list(note.get("flags") or [])
+    if level == "sharp":
+        flags.append("Likely a sharp rise" if per_serving else "Sharp rise per 100g - mind the portion")
+        floor = "use_caution" if per_serving else "moderate"
+    elif level == "moderate":
+        flags.append("Moderate rise expected")
+        floor = "moderate"
+    if pct_of_meal is not None and pct_of_meal > 100:
+        flags.append("More carbs than a typical meal for your goal")
+        floor = "use_caution"
+    verdict = note["verdict"]
+    if _VERDICT_RANK[floor] > _VERDICT_RANK[verdict]:
+        verdict = floor
+    return {**note, "verdict": verdict, "flags": list(dict.fromkeys(flags))}

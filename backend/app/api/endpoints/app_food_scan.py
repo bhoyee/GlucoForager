@@ -15,7 +15,7 @@ from ...services.ai_vision import AIVisionService
 from ...services.analytics_service import track_event
 from ...services.cache_service import CacheService
 from ...services.cost_tracker import record_ai_request
-from ...services.diabetes_food_note import build_diabetes_note
+from ...services.diabetes_food_note import build_diabetes_note, reconcile_with_impact
 from ...services import food_label, glucose_impact
 from .app_health_log import _carb_goal_for_user
 from ...services.subscription_service import get_effective_subscription_tier
@@ -91,13 +91,6 @@ def scan_food_photo(
 
     # Only recognised food counts against the free allowance.
     free_tier_service.record_use_if_free(db, current_user, free_tier_service.FOOD_SCAN)
-    diabetes_note = build_diabetes_note(carbs_g=carbs, sugars_g=sugars, fiber_g=fiber)
-    track_event(
-        current_user.public_id,
-        "photo_scan_verdict",
-        {"tier": tier, "is_food": True, "verdict": diabetes_note.get("verdict")},
-    )
-
     protein = _num(result.get("protein_g"))
     fat = _num(result.get("fat_g"))
     items = []
@@ -110,6 +103,20 @@ def scan_food_photo(
     insights = food_label.build_insights(
         per_serving=per_serving, per_100g={}, lights=[], fibre=None, nova_group=None,
         share=meal_share, serving_size=result.get("portion"),
+    )
+    impact = glucose_impact.estimate_impact(
+        carbs_g=carbs, fiber_g=fiber, protein_g=protein, fat_g=fat, sugars_g=sugars,
+    )
+    # The verdict must agree with the impact chart and the meal's carb share on the same screen.
+    diabetes_note = reconcile_with_impact(
+        build_diabetes_note(carbs_g=carbs, sugars_g=sugars, fiber_g=fiber),
+        impact,
+        pct_of_meal=(meal_share or {}).get("pct_of_meal"),
+    )
+    track_event(
+        current_user.public_id,
+        "photo_scan_verdict",
+        {"tier": tier, "is_food": True, "verdict": diabetes_note.get("verdict")},
     )
     tip = result.get("tip")
     if isinstance(tip, str) and tip.strip():
@@ -130,9 +137,7 @@ def scan_food_photo(
         "fat_g": round(fat, 1) if fat is not None else None,
         "calories": round(calories) if calories is not None else None,
         "items": items,
-        "glucose_impact": glucose_impact.estimate_impact(
-            carbs_g=carbs, fiber_g=fiber, protein_g=protein, fat_g=fat, sugars_g=sugars,
-        ),
+        "glucose_impact": impact,
         "last_time": glucose_impact.last_actual_reading(db, current_user, result.get("name")),
         "meal_share": meal_share,
         "insights": insights[:4],
