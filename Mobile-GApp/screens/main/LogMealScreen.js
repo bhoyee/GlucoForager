@@ -24,7 +24,8 @@ const PORTIONS = [
   { key: 'regular', label: 'Regular', factor: 1 },
   { key: 'large', label: 'Large', factor: 1.4 },
 ];
-const ESTIMATE_DELAY_MS = 900;
+// Long enough that a pause mid-sentence doesn't fire an AI estimate for half a meal.
+const ESTIMATE_DELAY_MS = 2000;
 const TEAL = '#1D7C7A';
 const GREEN = '#2C8632';
 const BLUE = '#2B6CB0';
@@ -38,6 +39,23 @@ const authHeaders = async () => {
   const token = await AsyncStorage.getItem('userToken');
   return token ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' } : null;
 };
+
+async function fetchEstimate(text) {
+  try {
+    const headers = await authHeaders();
+    if (!headers) return { state: 'failed' };
+    const res = await apiFetch(
+      `${API_URL}/api/app/meals/estimate`,
+      { method: 'POST', headers, body: JSON.stringify({ description: text }) },
+      { timeoutMs: 15000 }
+    );
+    if (!res.ok) return { state: 'failed' };
+    const data = await res.json();
+    return data?.recognized ? { state: 'ready', ...data } : { state: 'unknown' };
+  } catch {
+    return { state: 'failed' };
+  }
+}
 
 export default function LogMealScreen() {
   const navigation = useNavigation();
@@ -103,24 +121,8 @@ export default function LogMealScreen() {
     setEstimate({ state: 'loading' });
     const seq = ++requestSeq.current;
     const timer = setTimeout(async () => {
-      try {
-        const headers = await authHeaders();
-        if (!headers) return;
-        const res = await apiFetch(
-          `${API_URL}/api/app/meals/estimate`,
-          { method: 'POST', headers, body: JSON.stringify({ description: text }) },
-          { timeoutMs: 15000 }
-        );
-        if (seq !== requestSeq.current) return; // the text changed meanwhile
-        if (!res.ok) {
-          setEstimate({ state: 'failed' });
-          return;
-        }
-        const data = await res.json();
-        setEstimate(data?.recognized ? { state: 'ready', ...data } : { state: 'unknown' });
-      } catch {
-        if (seq === requestSeq.current) setEstimate({ state: 'failed' });
-      }
+      const next = await fetchEstimate(text);
+      if (seq === requestSeq.current) setEstimate(next); // ignore if the text changed meanwhile
     }, ESTIMATE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [description]);
@@ -182,6 +184,20 @@ export default function LogMealScreen() {
         Alert.alert('Sign in required', 'Please sign in to log a meal.');
         return;
       }
+      // Logged before the estimate arrived: finish it now so the meal still gets its
+      // carbs (same text is served from the server cache, so no extra AI call).
+      let saveEstimate = estimate;
+      let saveCarbs = finalCarbs;
+      let saveCarbsEstimated = carbsAreEstimate;
+      if (estimate.state === 'loading' && !Number.isFinite(typedCarbs)) {
+        requestSeq.current += 1; // the pending timer's result is no longer needed
+        saveEstimate = await fetchEstimate(trimmed);
+        setEstimate(saveEstimate);
+        if (saveEstimate.state === 'ready') {
+          saveCarbs = Math.round(saveEstimate.carbs_g * portionFactor);
+          saveCarbsEstimated = true;
+        }
+      }
       const response = await apiFetch(
         `${API_URL}/api/app/meals`,
         {
@@ -192,9 +208,9 @@ export default function LogMealScreen() {
             source: mealSource,
             logged_at: loggedAtFromMinutesAgo(minutesAgo),
             idempotency_key: idempotencyKey,
-            ...(finalCarbs != null ? { carbs_g: finalCarbs } : {}),
-            carbs_estimated: finalCarbs != null && (carbsAreEstimate || Boolean(estimate.wasEstimate && carbsOverride === null)),
-            ...(estimate.state === 'ready' && estimate.food_name ? { food_name: estimate.food_name } : {}),
+            ...(saveCarbs != null ? { carbs_g: saveCarbs } : {}),
+            carbs_estimated: saveCarbs != null && (saveCarbsEstimated || Boolean(saveEstimate.wasEstimate && carbsOverride === null)),
+            ...(saveEstimate.state === 'ready' && saveEstimate.food_name ? { food_name: saveEstimate.food_name } : {}),
           }),
         },
         { timeoutMs: 8000 }
@@ -210,9 +226,9 @@ export default function LogMealScreen() {
         source: 'manual',
         minutes_ago: minutesAgo,
         duplicate: Boolean(data?.duplicate),
-        has_carbs: finalCarbs != null,
-        carbs_estimated: carbsAreEstimate,
-        from_recent: Boolean(estimate.fromRecent),
+        has_carbs: saveCarbs != null,
+        carbs_estimated: saveCarbsEstimated,
+        from_recent: Boolean(saveEstimate.fromRecent),
         from_recipe: mealSource === 'recipe',
       });
       navigation.goBack();
@@ -220,11 +236,11 @@ export default function LogMealScreen() {
 
       // Show what happens next: the carbs counted and when to check glucose.
       await confirmMealLogged({
-        name: estimate.food_name || trimmed,
+        name: saveEstimate.food_name || trimmed,
         description: data?.meal?.description || trimmed,
         loggedAt: data?.meal?.logged_at,
-        carbs: finalCarbs,
-        carbsEstimated: carbsAreEstimate,
+        carbs: saveCarbs,
+        carbsEstimated: saveCarbsEstimated,
         navigation,
       });
     } catch {
