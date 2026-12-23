@@ -26,6 +26,19 @@ const PORTIONS = [
 ];
 // Long enough that a pause mid-sentence doesn't fire an AI estimate for half a meal.
 const ESTIMATE_DELAY_MS = 2000;
+const MAX_MEAL_CHARS = 300; // same limit as the server
+
+// Each item scaled to the chosen portion; the total is the sum of the rows the person sees.
+function scaledItems(est, factor) {
+  return (est?.items || [])
+    .filter((i) => i.name && Number.isFinite(i.carbs_g))
+    .map((i) => ({ name: i.name, carbs: Math.round(i.carbs_g * factor) }));
+}
+function estimateTotal(est, factor) {
+  if (est?.state !== 'ready' || !Number.isFinite(est.carbs_g)) return null;
+  const rows = scaledItems(est, factor);
+  return rows.length ? rows.reduce((sum, r) => sum + r.carbs, 0) : Math.round(est.carbs_g * factor);
+}
 const TEAL = '#1D7C7A';
 const GREEN = '#2C8632';
 const BLUE = '#2B6CB0';
@@ -47,7 +60,7 @@ async function fetchEstimate(text) {
     const res = await apiFetch(
       `${API_URL}/api/app/meals/estimate`,
       { method: 'POST', headers, body: JSON.stringify({ description: text }) },
-      { timeoutMs: 15000 }
+      { timeoutMs: 22000 } // the server allows the AI up to 20 s
     );
     if (!res.ok) return { state: 'failed' };
     const data = await res.json();
@@ -128,7 +141,7 @@ export default function LogMealScreen() {
   }, [description]);
 
   const portionFactor = PORTIONS.find((p) => p.key === portion)?.factor || 1;
-  const estimatedCarbs = estimate.state === 'ready' ? Math.round(estimate.carbs_g * portionFactor) : null;
+  const estimatedCarbs = estimateTotal(estimate, portionFactor);
   const typedCarbs = carbsOverride !== null && carbsOverride !== '' ? Number(carbsOverride.replace(',', '.')) : null;
   const finalCarbs = Number.isFinite(typedCarbs) ? Math.max(0, Math.round(typedCarbs)) : estimatedCarbs;
   const carbsAreEstimate = !Number.isFinite(typedCarbs) && estimatedCarbs != null;
@@ -194,7 +207,7 @@ export default function LogMealScreen() {
         saveEstimate = await fetchEstimate(trimmed);
         setEstimate(saveEstimate);
         if (saveEstimate.state === 'ready') {
-          saveCarbs = Math.round(saveEstimate.carbs_g * portionFactor);
+          saveCarbs = estimateTotal(saveEstimate, portionFactor);
           saveCarbsEstimated = true;
         }
       }
@@ -283,50 +296,83 @@ export default function LogMealScreen() {
         </View>
       );
     }
-    const itemsLine = (estimate.items || []).filter((i) => i.name).map((i) => i.name).join(', ');
+    const rows = estimate.fromRecipe || estimate.fromRecent ? [] : scaledItems(estimate, portionFactor);
+    const showTable = rows.length > 1;
+    const range =
+      carbsAreEstimate && Array.isArray(estimate.carbs_range)
+        ? estimate.carbs_range.map((v) => Math.round(v * portionFactor))
+        : null;
+    const subtitle = estimate.fromRecipe
+      ? 'Per serving, from your recipe'
+      : estimate.fromRecent
+      ? 'Same as last time'
+      : rows[0]?.name || estimate.food_name;
     return (
-      <View style={[styles.estimateCard, styles.estimateReady]}>
-        <View style={styles.estimateIcon}>
-          <Ionicons name="restaurant" size={18} color={Colors.primary} />
+      <View style={[styles.estimateCard, styles.estimateReady, styles.estimateColumn]}>
+        <View style={styles.estimateTop}>
+          <Ionicons name="restaurant" size={16} color={Colors.primary} />
+          <Text style={styles.estimateHeading}>Carbs</Text>
+          {carbsAreEstimate ? <Text style={styles.estimateTag}>estimate</Text> : null}
+          <TouchableOpacity onPress={() => setEditingCarbs((v) => !v)} hitSlop={8} style={{ marginLeft: 'auto' }}>
+            <Text style={styles.link}>{editingCarbs ? 'Done' : 'Edit'}</Text>
+          </TouchableOpacity>
         </View>
-        <View style={{ flex: 1 }}>
-          <View style={styles.estimateTop}>
-            {editingCarbs ? null : (
-              <Text style={styles.estimateCarbs}>
-                {carbsAreEstimate ? 'About ' : ''}
-                {finalCarbs}g carbs
-              </Text>
-            )}
-            {carbsAreEstimate ? <Text style={styles.estimateTag}>estimate</Text> : null}
-            <TouchableOpacity onPress={() => setEditingCarbs((v) => !v)} hitSlop={8} style={{ marginLeft: 'auto' }}>
-              <Text style={styles.link}>{editingCarbs ? 'Done' : 'Edit'}</Text>
-            </TouchableOpacity>
+
+        {showTable ? (
+          <View style={styles.table}>
+            <View style={styles.tableHead}>
+              <Text style={[styles.tableHeadText, { flex: 1 }]}>Food</Text>
+              <Text style={styles.tableHeadText}>Carbs</Text>
+            </View>
+            {rows.map((r, idx) => (
+              <View key={`${r.name}-${idx}`} style={styles.tableRow}>
+                <Text style={styles.tableFood}>{r.name}</Text>
+                <Text style={styles.tableCarbs}>{r.carbs} g</Text>
+              </View>
+            ))}
           </View>
-          {editingCarbs ? (
-            <View style={{ marginTop: 10 }}>
-              <Text style={styles.fieldLabel}>Your carbs for this meal</Text>
-              <CarbsInput value={carbsOverride ?? String(finalCarbs ?? '')} onChange={setCarbsOverride} autoFocus />
-            </View>
-          ) : null}
-          <Text style={styles.estimateItems} numberOfLines={2}>
-            {estimate.fromRecipe ? 'Per serving, from your recipe' : estimate.fromRecent ? 'Same as last time' : itemsLine || estimate.food_name}
+        ) : subtitle ? (
+          <Text style={styles.estimateItems} numberOfLines={2}>{subtitle}</Text>
+        ) : null}
+
+        {editingCarbs ? (
+          <View style={{ marginTop: 4 }}>
+            <Text style={styles.fieldLabel}>Your carbs for this meal</Text>
+            <CarbsInput value={carbsOverride ?? String(finalCarbs ?? '')} onChange={setCarbsOverride} autoFocus />
+          </View>
+        ) : (
+          <View style={styles.totalRow}>
+            <Text style={styles.totalLabel}>{Number.isFinite(typedCarbs) ? 'Your total' : 'Total'}</Text>
+            <Text style={styles.totalValue}>
+              {carbsAreEstimate ? 'about ' : ''}
+              {finalCarbs} g
+            </Text>
+          </View>
+        )}
+        {range && !editingCarbs ? (
+          <Text style={styles.rangeText}>
+            Could be {range[0]}–{range[1]} g
           </Text>
-          {!Number.isFinite(typedCarbs) ? (
-            <View style={styles.portionRow}>
-              <Text style={styles.portionLabel}>Portion</Text>
-              {PORTIONS.map((p) => (
-                <TouchableOpacity
-                  key={p.key}
-                  style={[styles.portionChip, portion === p.key && styles.portionChipActive]}
-                  onPress={() => setPortion(p.key)}
-                  activeOpacity={0.85}
-                >
-                  <Text style={[styles.portionText, portion === p.key && styles.portionTextActive]}>{p.label}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          ) : null}
-        </View>
+        ) : null}
+        {estimate.assumed && !estimate.fromRecipe && !estimate.fromRecent && !Number.isFinite(typedCarbs) ? (
+          <Text style={styles.estimateAssumed}>{estimate.assumed} Not right? Tap Edit.</Text>
+        ) : null}
+
+        {!Number.isFinite(typedCarbs) ? (
+          <View style={styles.portionRow}>
+            <Text style={styles.portionLabel}>Portion</Text>
+            {PORTIONS.map((p) => (
+              <TouchableOpacity
+                key={p.key}
+                style={[styles.portionChip, portion === p.key && styles.portionChipActive]}
+                onPress={() => setPortion(p.key)}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.portionText, portion === p.key && styles.portionTextActive]}>{p.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : null}
       </View>
     );
   };
@@ -423,8 +469,14 @@ export default function LogMealScreen() {
               onFocus={() => setInputFocused(true)}
               onBlur={() => setInputFocused(false)}
               multiline
+              maxLength={MAX_MEAL_CHARS}
               autoFocus={!recent.length && !recipeOptions.length}
             />
+            {description.length > 0 ? (
+              <Text style={[styles.charCount, description.length >= MAX_MEAL_CHARS - 20 && styles.charCountNear]}>
+                {description.length}/{MAX_MEAL_CHARS}
+              </Text>
+            ) : null}
             {renderEstimate()}
           </View>
 
@@ -593,7 +645,7 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   input: {
-    minHeight: 84,
+    minHeight: 132,
     backgroundColor: '#F7F8F5',
     borderRadius: 14,
     borderWidth: 1.5,
@@ -630,6 +682,21 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   estimateItems: { fontSize: 12.5, color: Colors.textLight, marginTop: 3 },
+  estimateAssumed: { fontSize: 12.5, color: Colors.textLight, fontStyle: 'italic', marginTop: 6, lineHeight: 17 },
+  estimateColumn: { flexDirection: 'column', alignItems: 'stretch', gap: 0 },
+  estimateHeading: { fontSize: 14, fontWeight: '900', color: Colors.brandNavy },
+  table: { marginTop: 10, borderRadius: 10, backgroundColor: 'white', borderWidth: 1, borderColor: '#DCEBE8', overflow: 'hidden' },
+  tableHead: { flexDirection: 'row', paddingHorizontal: 12, paddingVertical: 7, backgroundColor: '#EAF5F3' },
+  tableHeadText: { fontSize: 11, fontWeight: '800', color: Colors.textLight, textTransform: 'uppercase', letterSpacing: 0.5 },
+  tableRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 9, borderTopWidth: 1, borderTopColor: '#EEF3F1', gap: 10 },
+  tableFood: { flex: 1, fontSize: 13.5, color: Colors.text, lineHeight: 18 },
+  tableCarbs: { fontSize: 13.5, fontWeight: '800', color: Colors.brandNavy },
+  totalRow: { flexDirection: 'row', alignItems: 'baseline', marginTop: 10, paddingHorizontal: 2 },
+  totalLabel: { flex: 1, fontSize: 15, fontWeight: '900', color: Colors.brandNavy },
+  totalValue: { fontSize: 18, fontWeight: '900', color: Colors.brandNavy },
+  rangeText: { fontSize: 12.5, color: Colors.textLight, marginTop: 2, paddingHorizontal: 2, textAlign: 'right' },
+  charCount: { alignSelf: 'flex-end', fontSize: 11.5, color: Colors.textMuted, marginTop: 4 },
+  charCountNear: { color: '#C05621', fontWeight: '800' },
   estimateMuted: { fontSize: 13, color: Colors.textLight, flexShrink: 1 },
   link: { fontSize: 13, fontWeight: '900', color: Colors.primary },
   portionRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, flexWrap: 'wrap' },
