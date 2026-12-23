@@ -6,6 +6,7 @@ from typing import Any, Dict
 from openai import OpenAI, OpenAIError
 
 from ..core.config import settings
+from .llm_params import completion_params
 
 logger = logging.getLogger(__name__)
 
@@ -68,8 +69,8 @@ class AIVisionService:
             return []
         # Normalize common bullet/list formats into a simple list.
         raw = raw.replace("\r", "\n")
-        raw = re.sub(r"^[\\s\\-•*\\d.()]+", "", raw, flags=re.MULTILINE)
-        parts = [p.strip() for p in re.split(r"[,;\\n]+", raw) if p and p.strip()]
+        raw = re.sub(r"^[\s\-•*\d.()]+", "", raw, flags=re.MULTILINE)
+        parts = [p.strip() for p in re.split(r"[,;\n]+", raw) if p and p.strip()]
         return [p for p in parts if p]
 
     def __init__(self) -> None:
@@ -114,7 +115,7 @@ class AIVisionService:
                     ],
                 },
             ],
-            temperature=0.2,
+            **completion_params(model, temperature=0.2),
             timeout=timeout_seconds,
         )
         return resp.choices[0].message.content or ""
@@ -132,7 +133,7 @@ class AIVisionService:
                     ],
                 },
             ],
-            temperature=0.2,
+            **completion_params(model, temperature=0.2),
             timeout=timeout_seconds,
             response_format={"type": "json_object"},
         )
@@ -189,9 +190,8 @@ class AIVisionService:
                         {"type": "text", "text": f"These are {len(parts)} page(s) of one menu, in order."}, *parts,
                     ]},
                 ],
-                temperature=0.2,
+                **completion_params(model, temperature=0.2, max_tokens=4000),
                 timeout=75.0,
-                max_tokens=4000,
                 response_format={"type": "json_object"},
             )
             content = resp.choices[0].message.content or "{}"

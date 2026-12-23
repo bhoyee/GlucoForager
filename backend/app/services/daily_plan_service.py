@@ -7,6 +7,7 @@ import uuid
 from openai import OpenAI, OpenAIError
 
 from ..core.config import settings
+from .llm_params import MAIN_MODEL, completion_params
 
 logger = logging.getLogger(__name__)
 
@@ -213,7 +214,7 @@ def _normalize_payload(data: dict[str, Any], *, expected_date: date) -> dict[str
 class DailyPlanService:
     def __init__(self) -> None:
         self._client = OpenAI(api_key=settings.openai_api_key, organization=settings.openai_organization)
-        self._model = getattr(settings, "daily_plan_model", None) or settings.openai_model or "gpt-4o-mini"
+        self._model = getattr(settings, "daily_plan_model", None) or MAIN_MODEL
 
     def _call(
         self,
@@ -239,8 +240,7 @@ Return ONLY the required JSON.
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": user_prompt},
             ],
-            temperature=float(temperature),
-            max_tokens=int(max_tokens),
+            **completion_params(self._model, temperature=temperature, max_tokens=max_tokens),
             response_format={"type": "json_object"},
             timeout=timeout_seconds,
         )
@@ -276,7 +276,7 @@ Return ONLY the required JSON.
         profile_instructions: str | None,
         avoid_titles: list[str] | None = None,
         variation_seed: str | None = None,
-        timeout_seconds: float = 18.0,
+        timeout_seconds: float = 40.0,
         guidance: str | None = None,
     ) -> dict[str, Any]:
         if not settings.openai_api_key:
@@ -325,7 +325,7 @@ Return ONLY the required JSON.
                 normalized = self._call(
                     plan_date=plan_date,
                     profile_instructions=profile_instructions,
-                    timeout_seconds=min(float(timeout_seconds), 14.0),
+                    timeout_seconds=min(float(timeout_seconds), 25.0),
                     temperature=0.2,
                     max_tokens=1400,
                     extra_hint=(
