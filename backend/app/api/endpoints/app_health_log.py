@@ -178,7 +178,7 @@ def _recent_duplicate_meal(db: Session, user_id: int, description: str, source: 
 
 
 class MealLogPayload(BaseModel):
-    description: str = Field(..., min_length=1, max_length=200)
+    description: str = Field(..., min_length=1, max_length=300)
     logged_at: datetime | None = None
     source: str = Field("manual", pattern="^(manual|barcode|photo|recipe)$")
     carbs_g: float | None = Field(None, ge=0, le=1000)
@@ -353,7 +353,7 @@ def log_meal(
 
 
 class MealEstimatePayload(BaseModel):
-    description: str = Field(..., min_length=2, max_length=200)
+    description: str = Field(..., min_length=2, max_length=300)
 
 
 # Not counted against the free weekly AI uses: logging meals is the habit the app is
