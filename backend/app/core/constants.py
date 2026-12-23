@@ -5,33 +5,34 @@ ACCESS_TOKEN_EXPIRE_MINUTES = 60
 LOGIN_MAX_ATTEMPTS = 5
 LOGIN_WINDOW_SECONDS = 300  # 5 minutes
 LOGIN_LOCKOUT_SECONDS = 600  # 10 minutes
+# Free and paid use the same main model (see services/llm_params.py); the older models are fallbacks.
+MAIN_MODEL = "gpt-6.2-sol"
 TIER_CONFIG = {
     "free": {
-        "vision_model": "gpt-4o-2024-11-20",
+        "vision_model": MAIN_MODEL,
         "recipe_models": [
+            MAIN_MODEL,
             "gpt-4o-mini-2024-07-18",
         ],
-        # "Surprise me" / "Quick meal" should be fast and cheap.
         "recipe_models_fast": [
+            MAIN_MODEL,
             "gpt-4o-mini-2024-07-18",
         ],
         "cache_priority": "high",
     },
     "premium": {
         "max_daily_scans": None,  # unlimited
-        "vision_model": "gpt-4o-2024-11-20",  # vision-capable
+        "vision_model": MAIN_MODEL,
         "recipe_models": [
+            MAIN_MODEL,
             "gpt-4o-2024-11-20",
-            "gpt-4o-mini-2024-07-18",
             # Slower but higher-capability fallbacks (only used if fast models fail).
             "gpt-5.2-2025-12-11",
             "gpt-5.1-2025-11-13",
-            "gpt-5-2025-08-07",
             "deepseek-chat",
         ],
-        # "Surprise me" / "Quick meal" should be fast and cheap even for premium.
         "recipe_models_fast": [
-            "gpt-4o-mini-2024-07-18",
+            MAIN_MODEL,
             "gpt-4o-2024-11-20",
         ],
         "cache_priority": "low",

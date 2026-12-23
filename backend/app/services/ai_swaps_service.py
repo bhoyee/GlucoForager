@@ -6,6 +6,7 @@ from typing import Any, Dict, List
 from openai import OpenAI, OpenAIError
 
 from ..core.config import settings
+from .llm_params import MAIN_MODEL, completion_params
 
 logger = logging.getLogger(__name__)
 
@@ -589,8 +590,7 @@ class AISwapsService:
         )
         # Prefer a dedicated swaps model if configured; otherwise fall back to OPENAI_MODEL.
         swaps_model = (getattr(settings, "swaps_model", None) or "").strip()
-        openai_model = (getattr(settings, "openai_model", None) or "").strip()
-        self._model = swaps_model or openai_model or "gpt-4o-mini"
+        self._model = swaps_model or MAIN_MODEL
 
     def generate_swaps(
         self,
@@ -644,9 +644,8 @@ Return ONLY the required JSON.
                         {"role": "system", "content": SYSTEM_PROMPT},
                         {"role": "user", "content": user_prompt},
                     ],
-                    "temperature": 0.25 if attempt == 0 else 0.15,
                     # 6 candidates can exceed 900 tokens when models get verbose; allow more room to avoid truncation.
-                    "max_tokens": 1400,
+                    **completion_params(self._model, temperature=0.25 if attempt == 0 else 0.15, max_tokens=1400),
                     # Prefer strict JSON mode where supported.
                     "response_format": {"type": "json_object"},
                 }

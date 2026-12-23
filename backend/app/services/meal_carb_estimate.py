@@ -17,15 +17,16 @@ from openai import OpenAI
 
 from ..core.config import settings
 from .cache_service import CacheService
+from .llm_params import MAIN_MODEL
 
 logger = logging.getLogger(__name__)
 cache = CacheService()
 
-# Chosen on a 15-meal test (Dec 2026): gpt-4o-mini counted deep-fried chicken as 0g; gpt-6.1-terra
-# scored 14/15 in a realistic range, ~3 s, ~0.1 US cent an estimate (half of gpt-6.2-sol). Cached by
-# text and only called once typing pauses. No food-specific rules in the prompt on purpose: the model
+# Chosen on a 15-meal test (Dec 2026): gpt-4o-mini counted deep-fried chicken as 0g; gpt-6.2-sol
+# scored 14-15/15 in a realistic range, ~3 s, ~0.2 US cent an estimate. Same main model as the rest
+# of the app. Cached by text and only called once typing pauses. No food-specific rules in the prompt on purpose: the model
 # uses its own nutrition knowledge and says what it assumed.
-MODEL = "gpt-6.1-terra"
+MODEL = MAIN_MODEL
 MAX_DESCRIPTION_CHARS = 300
 CACHE_TTL_SECONDS = 30 * 24 * 3600
 MAX_CARBS_G = 400
@@ -91,7 +92,7 @@ def estimate_meal_carbs(description: str) -> tuple[dict | None, bool]:
     text = normalize(description)
     if not text:
         return None, False
-    key = "meal_estimate:v5:" + hashlib.sha1(text.encode("utf-8")).hexdigest()
+    key = "meal_estimate:v6:" + hashlib.sha1(text.encode("utf-8")).hexdigest()
     cached = cache.get(key)
     if cached:
         try:

@@ -31,11 +31,12 @@ from .cost_tracker import record_ai_request
 from .food_profile_service import build_food_profile_instructions, extract_food_profile
 from .recipe_image_attach_service import _recipe_fingerprint, attach_recipe_images
 from .recipe_keys import title_key
+from .llm_params import MAIN_MODEL, completion_params
 
 logger = logging.getLogger(__name__)
 
-# ~2x faster than gpt-4o-mini for these short calls (cards 2.3s, full recipe 2.9s), same quality.
-MODEL = "gpt-4.1-mini"
+# Same main model as the rest of the app (Dec 2026: cards ~5s, full recipe ~7s, within the timeouts below).
+MODEL = MAIN_MODEL
 CARDS_TIMEOUT = 20.0
 DETAIL_TIMEOUT = 30.0
 IMAGE_WAIT_AFTER_DETAILS = 6.0
@@ -65,8 +66,7 @@ def _ask(prompt: str, *, max_tokens: int, timeout: float, temperature: float = 0
             {"role": "user", "content": prompt},
         ],
         response_format={"type": "json_object"},
-        temperature=temperature,
-        max_tokens=max_tokens,
+        **completion_params(MODEL, temperature=temperature, max_tokens=max_tokens),
         timeout=timeout,
     )
     try:

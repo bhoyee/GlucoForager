@@ -19,6 +19,7 @@ from ...models.meal_plan import MealPlan
 from ...models.recipe_history import RecipeHistory
 from ...models.user import User
 from ...services.cost_tracker import record_ai_request
+from ...services.llm_params import MAIN_MODEL, completion_params
 from ...services.rate_limit_service import check_ai_daily_limit, check_ai_rate_limit, daily_limit_detail
 from ...services.subscription_service import get_effective_subscription_tier
 
@@ -211,17 +212,13 @@ User context:
             messages.append({"role": role, "content": content[:1600]})
     messages.append({"role": "user", "content": message_text})
 
-    model = settings.openai_model or "gpt-4o-mini"
+    model = MAIN_MODEL
     params = {
         "model": model,
         "messages": messages,
-        "temperature": 0.35,
         "timeout": 35,
+        **completion_params(model, temperature=0.35, max_tokens=520),
     }
-    if str(model).startswith("gpt-5"):
-        params["max_completion_tokens"] = 520
-    else:
-        params["max_tokens"] = 520
     return {
         "tier": tier,
         "message_text": message_text,

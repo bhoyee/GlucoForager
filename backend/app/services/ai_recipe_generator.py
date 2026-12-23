@@ -17,6 +17,7 @@ from ..core.config import settings
 from ..core.constants import EAT_NOW_PROMPT, INGREDIENT_RECIPES_PROMPT, OPENAI_PROMPT
 from ..services.cache_service import CacheService
 from ..services.r2_storage_service import r2_upload_bytes
+from .llm_params import completion_params
 
 logger = logging.getLogger(__name__)
 
@@ -192,13 +193,8 @@ class AIRecipeGenerator:
                 },
                 {"role": "user", "content": prompt},
             ],
-            "temperature": float(temperature),
+            **completion_params(model, temperature=temperature, max_tokens=max_output_tokens),
         }
-        # Some newer models use max_completion_tokens instead of max_tokens
-        if model.startswith("gpt-5"):
-            params["max_completion_tokens"] = int(max_output_tokens)
-        else:
-            params["max_tokens"] = int(max_output_tokens)
         # Prefer strict JSON mode where supported (OpenAI supports this; some OpenAI-compatible providers may not).
         params_json = {**params, "response_format": {"type": "json_object"}}
         try:
