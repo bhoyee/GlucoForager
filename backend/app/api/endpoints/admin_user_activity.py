@@ -86,7 +86,11 @@ def _serialize_activity(event: UserActivityEvent, user: User) -> dict:
         "user_email": user.email,
         "user_name": user.full_name,
         "event_type": event.event_type,
-        "label": event.label,
+        "label": (
+            _AI_LABELS.get(_request_type(event.metadata_json), event.label)
+            if event.event_type == "ai.request"
+            else event.label
+        ),
         "source": event.source,
         "metadata": event.metadata_json or {},
         "created_at": _utc_iso(event.created_at),
@@ -248,6 +252,7 @@ FEATURE_DEFS: list[tuple[str, str, str, str | None]] = [
     ("glucoguide", "GlucoGuide questions", "ai.request", "agent"),
     ("food_scan", "Food photo scans", "ai.request", "food_scan"),
     ("menu_scan", "Menu scans", "ai.request", "menu_scan"),
+    ("typed_meal", "Typed meal carb estimates", "ai.request", "meal_estimate"),
     ("barcode", "Barcode scans", "barcode.scanned", None),
     ("swaps", "Food swaps", "ai.request", "swaps"),
     ("meal_plan", "Meal plans", "daily_plan.created", None),
@@ -361,8 +366,9 @@ def feature_usage(
 USER_FEATURE_GROUPS: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = [
     ("recipes", "Recipe ideas", ("recipe_generation.",), ("text", "recipes")),
     ("fridge_scan", "Fridge scans", ("scan_analysis.",), ("vision", "vision_batch")),
-    ("food_scan", "Food photo scans", (), ("food_scan", "meal_estimate")),
+    ("food_scan", "Food photo scans", (), ("food_scan",)),
     ("menu_scan", "Menu scans", (), ("menu_scan",)),
+    ("typed_meal", "Typed meal carb estimates", (), ("meal_estimate",)),
     ("barcode", "Barcode scans", ("barcode.",), ()),
     ("glucoguide", "GlucoGuide AI", (), ("agent",)),
     ("swaps", "Food swaps", (), ("swaps",)),
@@ -382,8 +388,9 @@ _GROUP_LABELS = {key: label for key, label, _p, _r in USER_FEATURE_GROUPS}
 _USE_EVENTS = {
     "recipes": ("recipe_generation.started", None),
     "fridge_scan": ("scan_analysis.started", None),
-    "food_scan": ("ai.request", ("food_scan", "meal_estimate")),
+    "food_scan": ("ai.request", ("food_scan",)),
     "menu_scan": ("ai.request", ("menu_scan",)),
+    "typed_meal": ("ai.request", ("meal_estimate",)),
     "barcode": ("barcode.scanned", None),
     "glucoguide": ("ai.request", ("agent",)),
     "swaps": ("ai.request", ("swaps",)),
@@ -401,7 +408,7 @@ _USE_EVENTS = {
 _AI_LABELS = {
     "food_scan": "Scanned a food photo",
     "menu_scan": "Scanned a restaurant menu",
-    "meal_estimate": "Estimated a meal's carbs",
+    "meal_estimate": "Estimated carbs for a typed meal",
     "text": "AI wrote recipe ideas",
     "vision": "AI read a fridge photo",
     "vision_batch": "AI read fridge photos",

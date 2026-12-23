@@ -47,6 +47,7 @@ class FeatureUsageTest(unittest.TestCase):
         ev(self.u1, "ai.request", now, {"request_type": "recipe_image"})
         ev(self.u1, "barcode.scanned", now, {"found": True})
         ev(self.u2, "ai.request", now, {"request_type": "menu_scan"})
+        self.db.add(UserActivityEvent(user_id=self.u1.id, event_type="ai.request", label="Used meal_estimate AI", metadata_json={"request_type": "meal_estimate"}, created_at=now))
         ev(self.u1, "push_token.updated", now)
         # Previous period: one recipe generation.
         ev(self.u1, "recipe_generation.started", last_week)
@@ -73,7 +74,9 @@ class FeatureUsageTest(unittest.TestCase):
         self.assertEqual(data["active_users"], 2)
         # Ranked by uses; recipe images / push tokens counted nowhere.
         self.assertEqual(data["features"][0]["key"], "recipes")
-        self.assertEqual(sum(f["uses"] for f in data["features"]), 5)
+        self.assertEqual(by_key["typed_meal"]["uses"], 1)
+        self.assertEqual(by_key["food_scan"]["uses"], 0)
+        self.assertEqual(sum(f["uses"] for f in data["features"]), 6)
         self.assertEqual(len(data["dates"]), 7)
         self.assertEqual(sum(data["series"]["recipes"]), 2)
 
@@ -82,6 +85,16 @@ class FeatureUsageTest(unittest.TestCase):
 
         self.assertEqual(user_event_feature("ai.request", {"request_type": "menu_scan"}), "menu_scan")
         self.assertFalse(is_technical_event("ai.request", {"request_type": "menu_scan"}))
+
+    def test_typed_meal_estimates_are_not_food_photo_scans(self):
+        from app.api.endpoints.admin_user_activity import list_user_activity, user_event_feature
+
+        self.assertEqual(user_event_feature("ai.request", {"request_type": "meal_estimate"}), "typed_meal")
+        self.assertEqual(user_event_feature("ai.request", {"request_type": "food_scan"}), "food_scan")
+        typed = list_user_activity(event_type="ai.request:meal_estimate", db=self.db, current_staff=None)
+        self.assertEqual(typed["total"], 1)
+        # Old rows stored "Used meal_estimate AI"; the feed shows a readable label.
+        self.assertEqual(typed["items"][0]["label"], "Estimated carbs for a typed meal")
 
     def test_event_filter_can_pick_one_ai_request_type(self):
         from app.api.endpoints.admin_user_activity import list_user_activity
