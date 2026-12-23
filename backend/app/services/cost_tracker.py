@@ -11,6 +11,8 @@ from .user_activity_service import add_user_activity
 ACTIVITY_LABELS = {
     "daily_plan": "Generated daily meal plan",
     "agent": "Asked GlucoGuide AI",
+    "food_scan": "Scanned a food photo",
+    "meal_estimate": "Estimated carbs for a typed meal",
     "menu_scan": "Scanned a restaurant menu",
     "recipe_image": "Generated recipe image",
     "recipes": "Generated recipes",
