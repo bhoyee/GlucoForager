@@ -57,3 +57,4 @@ from .admin_push_send import AdminPushSend, AdminPushSendFailure  # noqa: F401
 from .meal_log_entry import MealLogEntry  # noqa: F401
 from .glucose_reading import GlucoseReading  # noqa: F401
 from .feature_usage import FeatureUsageWeekly  # noqa: F401
+from .user_active_day import UserActiveDay  # noqa: F401

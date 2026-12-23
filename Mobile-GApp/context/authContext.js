@@ -1,6 +1,7 @@
 // context/authContext.js - UPDATED
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { markFirstMealPending } from '../utils/firstMeal';
 import { configureRevenueCat } from '../utils/revenuecat';
 import { API_ENDPOINTS, API_URL } from '../config/api';
 import { apiFetch, setAuthRefreshHandler } from '../utils/api';
@@ -361,6 +362,7 @@ export function AuthProvider({ children }) {
   };
 
   const completeFoodProfileOnboarding = async () => {
+    await markFirstMealPending();
     setFoodProfileCompleted(true);
     setNeedsFoodProfileOnboarding(false);
   };

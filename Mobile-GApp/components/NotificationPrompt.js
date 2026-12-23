@@ -8,6 +8,12 @@ import { Colors } from '../constants/Colors';
 import { enableMealRemindersAndSchedule, setMealRemindersPrompted } from '../utils/mealReminders';
 import { registerExpoPushToken } from '../utils/pushToken';
 import { trackEvent } from '../utils/analytics';
+import { scheduleAfterMealCheck } from '../utils/afterMealCheck';
+
+function firstMealLine(meal) {
+  if (meal?.carbs == null) return `${meal?.name || 'Your meal'} is in your food log.`;
+  return `${meal.carbsEstimated ? 'About ' : ''}${Math.round(meal.carbs)} g carbs for ${meal.name}.`;
+}
 
 export const NOTIFICATION_PROMPT_KEY = 'notifications_prompted_v2';
 
@@ -17,7 +23,9 @@ const BENEFITS = [
   { icon: 'water-outline', text: 'A reminder to check your glucose 2 hours after a meal' },
 ];
 
-export default function NotificationPrompt({ visible, onClose }) {
+// meal: set right after a new user's first meal - the prompt then opens with that result,
+// and a yes also schedules the 2-hour glucose check for it.
+export default function NotificationPrompt({ visible, onClose, meal = null }) {
   const [busy, setBusy] = useState(false);
 
   const finish = async (answer) => {
@@ -45,6 +53,7 @@ export default function NotificationPrompt({ visible, onClose }) {
       }
       // For the evening summary (sent by our server).
       await registerExpoPushToken().catch(() => {});
+      if (meal) await scheduleAfterMealCheck(meal).catch(() => {});
       await finish('enabled');
     } finally {
       setBusy(false);
@@ -58,8 +67,11 @@ export default function NotificationPrompt({ visible, onClose }) {
           <View style={styles.bell}>
             <Ionicons name="notifications" size={26} color="white" />
           </View>
-          <Text style={styles.title}>Stay on track each day</Text>
-          <Text style={styles.lead}>Turn on notifications and GlucoForager will send:</Text>
+          <Text style={styles.title}>{meal ? 'Your first meal is logged!' : 'Stay on track each day'}</Text>
+          {meal ? <Text style={styles.mealLine}>{firstMealLine(meal)}</Text> : null}
+          <Text style={styles.lead}>
+            {meal ? 'Logging takes seconds, and a nudge makes it a habit. Turn on notifications and GlucoForager will send:' : 'Turn on notifications and GlucoForager will send:'}
+          </Text>
           {BENEFITS.map((b) => (
             <View key={b.icon} style={styles.benefit}>
               <Ionicons name={b.icon} size={18} color={Colors.primary} />
@@ -84,6 +96,7 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(15,42,58,0.55)', justifyContent: 'center', padding: 20 },
   card: { backgroundColor: 'white', borderRadius: 22, padding: 22, maxWidth: 480, width: '100%', alignSelf: 'center' },
   bell: { width: 52, height: 52, borderRadius: 16, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  mealLine: { fontSize: 15, fontWeight: '800', color: Colors.primary, marginTop: 4, marginBottom: 8 },
   title: { fontSize: 21, fontWeight: '900', color: Colors.brandNavy },
   lead: { fontSize: 14, color: '#4A5568', marginTop: 6, marginBottom: 10 },
   benefit: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginBottom: 10 },

@@ -4,9 +4,11 @@ import logging
 from datetime import datetime, timedelta
 from typing import Any
 
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from ..models.user import User
+from ..models.user_active_day import UserActiveDay
 from ..models.user_activity_event import UserActivityEvent
 
 logger = logging.getLogger(__name__)
@@ -19,8 +21,14 @@ def touch_user_activity(db: Session, user: User, *, min_interval_seconds: int = 
         last_active = getattr(user, "last_active_at", None)
         if last_active and now - last_active < timedelta(seconds=max(60, int(min_interval_seconds))):
             return
+        new_day = last_active is None or last_active.date() != now.date()
         user.last_active_at = now
         db.add(user)
+        if new_day:
+            # First request of the (UTC) day: one row for the retention page.
+            db.execute(
+                pg_insert(UserActiveDay).values(user_id=user.id, day=now.date()).on_conflict_do_nothing()
+            )
         db.commit()
         logger.info("user_activity.touch.success user_id=%s", getattr(user, "id", None))
     except Exception:
