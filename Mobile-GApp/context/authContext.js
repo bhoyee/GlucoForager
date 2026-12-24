@@ -21,6 +21,8 @@ export function AuthProvider({ children }) {
   const [hasFeatureAccess, setHasFeatureAccess] = useState(null); // true | false | null
   const [accessStatus, setAccessStatus] = useState(null);
   const [trialDaysLeft, setTrialDaysLeft] = useState(null);
+  // Days since they last used the app before today (server); a long break re-asks for notifications.
+  const [daysSinceLastVisit, setDaysSinceLastVisit] = useState(null);
   const lastRefreshWasTransientRef = React.useRef(false);
   const refreshInFlightRef = React.useRef(null); // Promise<string | null> | null
 
@@ -66,6 +68,7 @@ export function AuthProvider({ children }) {
       setTrialDaysLeft(null);
       return;
     }
+    if (typeof profile.days_since_last_visit === 'number') setDaysSinceLastVisit(profile.days_since_last_visit);
 
     const status = typeof profile.access_status === 'string' ? profile.access_status.toLowerCase() : '';
     const allowed =
@@ -390,6 +393,7 @@ export function AuthProvider({ children }) {
         hasFeatureAccess,
         accessStatus,
         trialDaysLeft,
+        daysSinceLastVisit,
         signIn,
         signOut,
         completeOnboarding,

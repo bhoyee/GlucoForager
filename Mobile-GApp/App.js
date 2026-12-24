@@ -25,6 +25,7 @@ import { AFTER_MEAL_CHECK_TYPE } from './utils/afterMealCheck';
 import NotificationPrompt, { NOTIFICATION_PROMPT_KEY } from './components/NotificationPrompt';
 import { FIRST_MEAL_EVENT, takeFirstMealStep } from './utils/firstMeal';
 import HeardFromPrompt, { shouldAskHeardFrom } from './components/HeardFromPrompt';
+import { markNotificationsReasked, shouldReaskNotifications } from './utils/comebackPrompt';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Import screens
@@ -148,10 +149,12 @@ function AppNavigator() {
     isLoading,
     needsFoodProfileOnboarding,
     hasFeatureAccess,
+    daysSinceLastVisit,
   } = authContext || {};
   const [minimumSplashDone, setMinimumSplashDone] = useState(false);
   const [updatePrompt, setUpdatePrompt] = useState(null);
   const [mealPromptVisible, setMealPromptVisible] = useState(false);
+  const [comebackPrompt, setComebackPrompt] = useState(false);
   // First open after sign-up: "How did you hear about us?", then the notification prompt.
   const [heardFromVisible, setHeardFromVisible] = useState(false);
   const [promptStep, setPromptStep] = useState(0);
@@ -237,7 +240,13 @@ function AppNavigator() {
           getMealRemindersEnabled(),
           AsyncStorage.getItem(NOTIFICATION_PROMPT_KEY).then((v) => v === '1'),
         ]);
-        if (!cancelled && !enabled && !prompted) {
+        // Back after 30+ days without notifications on: ask once more ("Welcome back").
+        const comeback = !enabled && prompted && !firstMealDone && (await shouldReaskNotifications(daysSinceLastVisit));
+        if (!cancelled && !enabled && (!prompted || comeback)) {
+          if (comeback) {
+            await markNotificationsReasked();
+            setComebackPrompt(true);
+          }
           setMealPromptVisible(true);
         } else if (!cancelled && firstMealDone) {
           // Notifications already answered: just confirm the first meal.
@@ -259,7 +268,7 @@ function AppNavigator() {
     return () => {
       cancelled = true;
     };
-  }, [firstMealDone, isLoading, minimumSplashDone, needsFoodProfileOnboarding, promptStep, updatePrompt?.available, userToken]);
+  }, [daysSinceLastVisit, firstMealDone, isLoading, minimumSplashDone, needsFoodProfileOnboarding, promptStep, updatePrompt?.available, userToken]);
 
   // Cold start: keep the branded splash over the app until Home has its first data (max 5s),
   // then fade it out - no blank "Loading..." screen in between.
@@ -318,8 +327,10 @@ function AppNavigator() {
       <NotificationPrompt
         visible={mealPromptVisible}
         meal={firstMealDone?.meal || null}
+        comeback={comebackPrompt}
         onClose={() => {
           setMealPromptVisible(false);
+          setComebackPrompt(false);
           setFirstMealDone(null);
         }}
       />

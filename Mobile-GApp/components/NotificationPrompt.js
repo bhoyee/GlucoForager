@@ -25,13 +25,14 @@ const BENEFITS = [
 
 // meal: set right after a new user's first meal - the prompt then opens with that result,
 // and a yes also schedules the 2-hour glucose check for it.
-export default function NotificationPrompt({ visible, onClose, meal = null }) {
+// comeback: they're back after 30+ days away and had not turned notifications on.
+export default function NotificationPrompt({ visible, onClose, meal = null, comeback = false }) {
   const [busy, setBusy] = useState(false);
 
   const finish = async (answer) => {
     await AsyncStorage.setItem(NOTIFICATION_PROMPT_KEY, '1').catch(() => {});
     await setMealRemindersPrompted();
-    trackEvent('notifications_prompt_answered', { answer });
+    trackEvent('notifications_prompt_answered', { answer, comeback });
     onClose();
   };
 
@@ -67,10 +68,14 @@ export default function NotificationPrompt({ visible, onClose, meal = null }) {
           <View style={styles.bell}>
             <Ionicons name="notifications" size={26} color="white" />
           </View>
-          <Text style={styles.title}>{meal ? 'Your first meal is logged!' : 'Stay on track each day'}</Text>
+          <Text style={styles.title}>{meal ? 'Your first meal is logged!' : comeback ? 'Welcome back!' : 'Stay on track each day'}</Text>
           {meal ? <Text style={styles.mealLine}>{firstMealLine(meal)}</Text> : null}
           <Text style={styles.lead}>
-            {meal ? 'Logging takes seconds, and a nudge makes it a habit. Turn on notifications and GlucoForager will send:' : 'Turn on notifications and GlucoForager will send:'}
+            {meal
+              ? 'Logging takes seconds, and a nudge makes it a habit. Turn on notifications and GlucoForager will send:'
+              : comeback
+                ? "Good to see you again. Want a little help staying on track this time? Turn on notifications and GlucoForager will send:"
+                : 'Turn on notifications and GlucoForager will send:'}
           </Text>
           {BENEFITS.map((b) => (
             <View key={b.icon} style={styles.benefit}>

@@ -1,5 +1,5 @@
 import logging
-from datetime import date
+from datetime import date, datetime
 import uuid
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -23,6 +23,7 @@ from ...models.admin_push_send import AdminPushSendFailure
 from ...models.user import SearchLog, User
 from ...models.user_daily_challenge import UserDailyChallenge
 from ...models.user_activity_event import UserActivityEvent
+from ...models.user_active_day import UserActiveDay
 from ..dependencies import check_user_access, get_current_user
 from ...services import free_tier_service
 from ...services.subscription_service import get_effective_subscription_tier
@@ -75,7 +76,26 @@ def profile(
         **_access_payload(db, current_user),
         "premium_access_blocked": bool(getattr(current_user, "premium_access_blocked_at", None)),
         "premium_access_blocked_until": getattr(current_user, "premium_access_blocked_until", None),
+        "days_since_last_visit": _days_since_last_visit(db, current_user.id),
     }
+
+
+def _days_since_last_visit(db: Session, user_id: int) -> int | None:
+    """Days between today and the last earlier day they used the app (None if never before).
+    The app asks people who come back after a long break to turn notifications on again."""
+    today = datetime.utcnow().date()  # same UTC days as touch_user_activity
+    try:
+        last = (
+            db.query(UserActiveDay.day)
+            .filter(UserActiveDay.user_id == user_id, UserActiveDay.day < today)
+            .order_by(UserActiveDay.day.desc())
+            .limit(1)
+            .scalar()
+        )
+    except Exception:  # noqa: BLE001 - optional extra; never break the profile
+        db.rollback()
+        return None
+    return (today - last).days if last else None
 
 
 class ProfileUpdate(BaseModel):
