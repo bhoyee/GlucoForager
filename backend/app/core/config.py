@@ -24,6 +24,10 @@ class Settings(BaseSettings):
     password_reset_code_max_attempts: int = Field(5, env="PASSWORD_RESET_CODE_MAX_ATTEMPTS")
     resend_api_key: str | None = Field(None, env="RESEND_API_KEY")
     resend_webhook_secret: str | None = Field(None, env="RESEND_WEBHOOK_SECRET")
+    # Marketing emails (campaigns, blog emails, come-back, welcome week, win-back) go through
+    # Brevo when this is set, so Resend's daily limit is kept for sign-in and account emails.
+    brevo_api_key: str | None = Field(None, env="BREVO_API_KEY")
+    marketing_from_address: str | None = Field(None, env="MARKETING_FROM_ADDRESS")
     uploads_dir: str = Field("uploads", env="UPLOADS_DIR")
     openai_api_key: str | None = Field(None, env="OPENAI_API_KEY")
     openai_admin_api_key: str | None = Field(None, env="OPENAI_ADMIN_API_KEY")
