@@ -58,3 +58,4 @@ from .meal_log_entry import MealLogEntry  # noqa: F401
 from .glucose_reading import GlucoseReading  # noqa: F401
 from .feature_usage import FeatureUsageWeekly  # noqa: F401
 from .user_active_day import UserActiveDay  # noqa: F401
+from .carb_checker_day import CarbCheckerDay  # noqa: F401

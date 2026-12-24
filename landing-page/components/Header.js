@@ -60,6 +60,9 @@ export default function Header({ onDownloadClick }) {
           <a href="/recipes" className="text-gray-600 hover:text-teal-600 transition-colors">
             Recipes
           </a>
+          <a href="/carb-checker" className="text-gray-600 hover:text-teal-600 transition-colors">
+            Carb checker
+          </a>
           <a href={homeSectionHref('#blog')} className="text-gray-600 hover:text-teal-600 transition-colors">
             Blog
           </a>
@@ -128,6 +131,13 @@ export default function Header({ onDownloadClick }) {
               className="block py-3 px-4 text-gray-700 hover:text-teal-600 hover:bg-gray-50 rounded-lg transition-colors"
             >
               Recipes
+            </a>
+            <a
+              href="/carb-checker"
+              onClick={() => setIsMenuOpen(false)}
+              className="block py-3 px-4 text-gray-700 hover:text-teal-600 hover:bg-gray-50 rounded-lg transition-colors"
+            >
+              Carb checker
             </a>
             <a
               href={homeSectionHref('#blog')}

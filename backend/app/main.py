@@ -44,6 +44,8 @@ from .api.endpoints import (
     admin_user_activity,
     admin_retention,
     admin_engagement,
+    admin_carb_checker,
+    public_carb_checker,
     admin_user_email,
     admin_email_campaigns,
     admin_email_performance,
@@ -135,6 +137,7 @@ from .services.campaign_queue import start_campaign_queue_scheduler
 from .services.indexnow import start_indexnow_scheduler
 from .services.evening_summary import start_evening_summary_scheduler
 from .services.engagement_service import start_engagement_scheduler
+from .services.carb_checker_service import start_carb_checker_scheduler
 from .services.recipe_auto_generation_scheduler import start_recipe_auto_generation_scheduler
 from .services.user_activity_maintenance import start_user_activity_cleanup_scheduler
 from .services.user_deletion_service import start_soft_deleted_user_cleanup_scheduler
@@ -412,6 +415,10 @@ def on_startup():
         start_engagement_scheduler()
     except Exception as exc:  # noqa: BLE001
         logger.warning("Engagement scheduler start failed: %s", exc)
+    try:
+        start_carb_checker_scheduler()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Carb checker scheduler start failed: %s", exc)
     try:
         start_blog_autopilot_scheduler()
     except Exception as exc:  # noqa: BLE001
@@ -738,6 +745,8 @@ app.include_router(admin_revenuecat.router, prefix="/api")
 app.include_router(admin_user_activity.router, prefix="/api")
 app.include_router(admin_retention.router, prefix="/api")
 app.include_router(admin_engagement.router, prefix="/api")
+app.include_router(admin_carb_checker.router, prefix="/api")
+app.include_router(public_carb_checker.router, prefix="/api")
 app.include_router(admin_user_email.router, prefix="/api")
 app.include_router(admin_email_campaigns.router, prefix="/api")
 app.include_router(admin_email_performance.router, prefix="/api")
