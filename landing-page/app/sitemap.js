@@ -19,6 +19,7 @@ export default async function sitemap() {
     '/careers',
     '/blog',
     '/recipes',
+    '/carb-checker',
     '/privacy-policy',
     '/terms',
     '/cookie-policy',

@@ -87,18 +87,31 @@ def _clean(data: dict) -> dict | None:
     }
 
 
+def _cache_key(text: str) -> str:
+    return "meal_estimate:v6:" + hashlib.sha1(text.encode("utf-8")).hexdigest()
+
+
+def cached_estimate(description: str) -> dict | None:
+    """The saved answer for this meal text, if anyone has asked before (costs nothing)."""
+    text = normalize(description)
+    cached = cache.get(_cache_key(text)) if text else None
+    if cached:
+        try:
+            return json.loads(cached)
+        except ValueError:
+            return None
+    return None
+
+
 def estimate_meal_carbs(description: str) -> tuple[dict | None, bool]:
     """Returns (estimate or None on failure, from_cache)."""
     text = normalize(description)
     if not text:
         return None, False
-    key = "meal_estimate:v6:" + hashlib.sha1(text.encode("utf-8")).hexdigest()
-    cached = cache.get(key)
+    key = _cache_key(text)
+    cached = cached_estimate(text)
     if cached:
-        try:
-            return json.loads(cached), True
-        except ValueError:
-            pass
+        return cached, True
     if not settings.openai_api_key:
         return None, False
     try:

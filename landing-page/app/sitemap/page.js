@@ -18,6 +18,7 @@ export default function Sitemap() {
         { name: 'Pricing', path: '/pricing', description: 'Free forever plan, a free first week of Premium, and weekly free AI uses' },
         { name: 'Blog', path: '/blog', description: 'Diabetes-friendly cooking tips, low-glycemic recipes, and product updates' },
         { name: 'Recipes', path: '/recipes', description: 'Browse diabetes-friendly recipes by meal' },
+        { name: 'Free carb checker', path: '/carb-checker', description: 'Type any meal and see its carbs in seconds, free' },
         { name: 'Download the App', path: '/download', description: 'Get GlucoForager on iOS or Android' },
         { name: 'Careers', path: '/careers', description: 'Open roles at GlucoForager' },
       ],

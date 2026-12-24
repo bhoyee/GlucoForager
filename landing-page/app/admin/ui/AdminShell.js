@@ -821,6 +821,7 @@ export default function AdminShell({ children }) {
             { href: '/admin/notifications', label: 'Notifications', icon: 'notifications' },
             { href: '/admin/push-campaigns', label: 'Push Campaigns', icon: 'push' },
             { href: '/admin/engagement', label: 'Engagement', icon: 'notifications' },
+            { href: '/admin/carb-checker', label: 'Carb Checker', icon: 'reports' },
           ],
         },
         {
@@ -918,6 +919,7 @@ export default function AdminShell({ children }) {
                 { href: '/admin/notifications', label: 'Notifications', icon: 'notifications', perm: 'push.send' },
                 { href: '/admin/push-campaigns', label: 'Push Campaigns', icon: 'push', perm: 'push.send' },
                 { href: '/admin/engagement', label: 'Engagement', icon: 'notifications', perm: 'users.read' },
+                { href: '/admin/carb-checker', label: 'Carb Checker', icon: 'reports', perm: 'users.read' },
               ],
       },
       {

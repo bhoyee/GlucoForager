@@ -29,6 +29,9 @@ export default function BlogTopBar({ rightHref = '/', rightLabel = 'Back to home
           <Link href="/recipes" className="text-gray-600 hover:text-teal-600 transition-colors">
             Recipes
           </Link>
+          <Link href="/carb-checker" className="text-gray-600 hover:text-teal-600 transition-colors">
+            Carb checker
+          </Link>
           <Link href="/blog" className="text-gray-600 hover:text-teal-600 transition-colors">
             Blog
           </Link>
