@@ -820,13 +820,17 @@ export default function AdminShell({ children }) {
             { href: '/admin/win-back', label: 'Win-Back', icon: 'email' },
             { href: '/admin/notifications', label: 'Notifications', icon: 'notifications' },
             { href: '/admin/push-campaigns', label: 'Push Campaigns', icon: 'push' },
+            { href: '/admin/engagement', label: 'Engagement', icon: 'notifications' },
           ],
         },
         {
           id: 'reports',
           label: 'Reports',
           defaultOpen: true,
-          items: [{ href: '/admin/reports/transactions', label: 'Transactions', icon: 'reports' }],
+          items: [
+            { href: '/admin/retention', label: 'Retention', icon: 'reports' },
+            { href: '/admin/reports/transactions', label: 'Transactions', icon: 'reports' },
+          ],
         },
         {
           id: 'engineering',
@@ -913,6 +917,7 @@ export default function AdminShell({ children }) {
                 { href: '/admin/win-back', label: 'Win-Back', icon: 'email', perm: 'email.send' },
                 { href: '/admin/notifications', label: 'Notifications', icon: 'notifications', perm: 'push.send' },
                 { href: '/admin/push-campaigns', label: 'Push Campaigns', icon: 'push', perm: 'push.send' },
+                { href: '/admin/engagement', label: 'Engagement', icon: 'notifications', perm: 'users.read' },
               ],
       },
       {
@@ -920,6 +925,7 @@ export default function AdminShell({ children }) {
         label: 'Reports',
         defaultOpen: isAdmin,
         items: [
+          { href: '/admin/retention', label: 'Retention', icon: 'reports', perm: 'users.read' },
           { href: '/admin/reports/transactions', label: 'Transactions', icon: 'reports', perm: 'system.read' },
         ],
       },

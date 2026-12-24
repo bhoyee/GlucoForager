@@ -1082,6 +1082,20 @@ def _site_url() -> str:
     return (settings.site_url or "https://www.glucoforager.com").rstrip("/")
 
 
+def send_comeback_email(to_email: str, user_id: int, *, subject: str, heading: str, body_html: str) -> str | None:
+    """Come-back nudge for a new user who went quiet (engagement_service). Same marketing
+    unsubscribe as the other lifecycle emails."""
+    html = _welcome_week_shell(
+        to_email=to_email,
+        user_id=user_id,
+        heading=heading,
+        body_html=body_html,
+        button_label="Open GlucoForager",
+        button_url=f"{_site_url()}/app",
+    )
+    return _send_email(to_email, subject, html)
+
+
 def send_welcome_week_reminder_email(to_email: str, full_name: str | None, user_id: int, *, days_left: int) -> str | None:
     """Day 5: the welcome week is ending soon."""
     days = f"{days_left} day{'s' if days_left != 1 else ''}"

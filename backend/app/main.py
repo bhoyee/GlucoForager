@@ -42,6 +42,8 @@ from .api.endpoints import (
     admin_challenge,
     admin_revenuecat,
     admin_user_activity,
+    admin_retention,
+    admin_engagement,
     admin_user_email,
     admin_email_campaigns,
     admin_email_performance,
@@ -132,6 +134,7 @@ from .services.blog_autopilot_scheduler import start_blog_autopilot_scheduler
 from .services.campaign_queue import start_campaign_queue_scheduler
 from .services.indexnow import start_indexnow_scheduler
 from .services.evening_summary import start_evening_summary_scheduler
+from .services.engagement_service import start_engagement_scheduler
 from .services.recipe_auto_generation_scheduler import start_recipe_auto_generation_scheduler
 from .services.user_activity_maintenance import start_user_activity_cleanup_scheduler
 from .services.user_deletion_service import start_soft_deleted_user_cleanup_scheduler
@@ -404,6 +407,11 @@ def on_startup():
             start_streak_nudge_scheduler()
     except Exception as exc:  # noqa: BLE001
         logger.warning("Evening summary / streak nudge scheduler start failed: %s", exc)
+    try:
+        # Come-back nudges and the weekly recap push; each is switched on in admin (off by default).
+        start_engagement_scheduler()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Engagement scheduler start failed: %s", exc)
     try:
         start_blog_autopilot_scheduler()
     except Exception as exc:  # noqa: BLE001
@@ -728,6 +736,8 @@ app.include_router(admin_settings.router, prefix="/api")
 app.include_router(admin_challenge.router, prefix="/api")
 app.include_router(admin_revenuecat.router, prefix="/api")
 app.include_router(admin_user_activity.router, prefix="/api")
+app.include_router(admin_retention.router, prefix="/api")
+app.include_router(admin_engagement.router, prefix="/api")
 app.include_router(admin_user_email.router, prefix="/api")
 app.include_router(admin_email_campaigns.router, prefix="/api")
 app.include_router(admin_email_performance.router, prefix="/api")

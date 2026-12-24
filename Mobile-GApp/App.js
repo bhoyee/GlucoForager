@@ -4,7 +4,7 @@ import { NavigationContainer, createNavigationContainerRef } from '@react-naviga
 import * as Notifications from 'expo-notifications';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ActivityIndicator, Alert, Animated, Linking, LogBox, Modal, Platform, Pressable, StyleSheet, View, Text } from 'react-native';
+import { ActivityIndicator, Alert, Animated, DeviceEventEmitter, Linking, LogBox, Modal, Platform, Pressable, StyleSheet, View, Text } from 'react-native';
 import { onHomeReady } from './utils/appReady';
 import { PostHogProvider } from 'posthog-react-native';
 
@@ -23,6 +23,7 @@ import ServiceStatusBanner from './components/ServiceStatusBanner';
 import RatingPrompt from './components/RatingPrompt';
 import { AFTER_MEAL_CHECK_TYPE } from './utils/afterMealCheck';
 import NotificationPrompt, { NOTIFICATION_PROMPT_KEY } from './components/NotificationPrompt';
+import { FIRST_MEAL_EVENT, takeFirstMealStep } from './utils/firstMeal';
 import HeardFromPrompt, { shouldAskHeardFrom } from './components/HeardFromPrompt';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -45,7 +46,7 @@ const navigationRef = createNavigationContainerRef();
 
 // "Time for a glucose check" notification -> Log glucose, pre-tagged as after a meal.
 // Meal reminder -> log a meal; evening summary / server pushes -> the screen they name.
-const NOTIFICATION_SCREENS = new Set(['LogMeal', 'FoodLog', 'LogGlucose', 'PhotoScan', 'HomeMain', 'Challenge']);
+const NOTIFICATION_SCREENS = new Set(['LogMeal', 'FoodLog', 'LogGlucose', 'PhotoScan', 'HomeMain', 'Challenge', 'WeeklyRecap']);
 function openFromNotification(response) {
   const data = response?.notification?.request?.content?.data || {};
   if (!navigationRef.isReady()) return false;
@@ -154,6 +155,16 @@ function AppNavigator() {
   // First open after sign-up: "How did you hear about us?", then the notification prompt.
   const [heardFromVisible, setHeardFromVisible] = useState(false);
   const [promptStep, setPromptStep] = useState(0);
+  // New users: heard-from -> "Log your first meal" -> notification prompt (with that meal).
+  const [firstMealDone, setFirstMealDone] = useState(null);
+  const firstMealOpened = useRef(false);
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener(FIRST_MEAL_EVENT, (event) => {
+      // Let the meal screen close before the prompt opens.
+      setTimeout(() => setFirstMealDone({ meal: event?.outcome === 'logged' ? event.meal : null }), 500);
+    });
+    return () => sub.remove();
+  }, []);
 
   // Handles taps while the app is running, and the tap that cold-started it.
   useEffect(() => {
@@ -209,12 +220,35 @@ function AppNavigator() {
             return;
           }
         }
+        if (!firstMealDone) {
+          if (firstMealOpened.current) return; // still on the first-meal screen
+          const step = await takeFirstMealStep();
+          if (cancelled) return;
+          if (step === 'show' && navigationRef.isReady()) {
+            firstMealOpened.current = true;
+            navigationRef.navigate('MainTabs', {
+              screen: 'Home',
+              params: { screen: 'LogMeal', params: { firstMeal: true }, initial: false },
+            });
+            return; // the notification prompt comes after the first meal
+          }
+        }
         const [enabled, prompted] = await Promise.all([
           getMealRemindersEnabled(),
           AsyncStorage.getItem(NOTIFICATION_PROMPT_KEY).then((v) => v === '1'),
         ]);
         if (!cancelled && !enabled && !prompted) {
           setMealPromptVisible(true);
+        } else if (!cancelled && firstMealDone) {
+          // Notifications already answered: just confirm the first meal.
+          const meal = firstMealDone.meal;
+          setFirstMealDone(null);
+          if (meal) {
+            Alert.alert(
+              `Logged: ${meal.name}`,
+              meal.carbs != null ? `${meal.carbsEstimated ? 'About ' : ''}${Math.round(meal.carbs)}g carbs added to today.` : 'Added to your food log.'
+            );
+          }
         }
       } catch {
         // Ignore.
@@ -225,7 +259,7 @@ function AppNavigator() {
     return () => {
       cancelled = true;
     };
-  }, [isLoading, minimumSplashDone, needsFoodProfileOnboarding, promptStep, updatePrompt?.available, userToken]);
+  }, [firstMealDone, isLoading, minimumSplashDone, needsFoodProfileOnboarding, promptStep, updatePrompt?.available, userToken]);
 
   // Cold start: keep the branded splash over the app until Home has its first data (max 5s),
   // then fade it out - no blank "Loading..." screen in between.
@@ -281,7 +315,14 @@ function AppNavigator() {
           setTimeout(() => setPromptStep(1), 600);
         }}
       />
-      <NotificationPrompt visible={mealPromptVisible} onClose={() => setMealPromptVisible(false)} />
+      <NotificationPrompt
+        visible={mealPromptVisible}
+        meal={firstMealDone?.meal || null}
+        onClose={() => {
+          setMealPromptVisible(false);
+          setFirstMealDone(null);
+        }}
+      />
       <Modal
         transparent
         visible={Boolean(updatePrompt?.available)}

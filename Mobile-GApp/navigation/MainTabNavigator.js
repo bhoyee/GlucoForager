@@ -81,6 +81,7 @@ function HomeStackNavigator() {
       <HomeStack.Screen name="CarbSwaps" component={CarbSwapsScreen} />
       <HomeStack.Screen name="Challenge" component={ChallengeScreen} />
       <HomeStack.Screen name="LogMeal" component={LogMealScreen} />
+      <HomeStack.Screen name="WeeklyRecap" component={WeeklyRecapScreen} />
       <HomeStack.Screen name="LogGlucose" component={LogGlucoseScreen} />
       <HomeStack.Screen name="FoodLog" component={FoodLogScreen} />
       <HomeStack.Screen name="GlucoseInsights" component={GlucoseInsightsScreen} />

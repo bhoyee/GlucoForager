@@ -5,7 +5,7 @@
 // optional: if it fails, the meal still saves without carbs.
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity, ScrollView, Alert, ActivityIndicator } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -18,6 +18,7 @@ import { trackEvent } from '../../utils/analytics';
 import TimeAgoSelector, { TIME_AGO_OPTIONS, loggedAtFromMinutesAgo } from '../../components/TimeAgoSelector';
 import { generateIdempotencyKey } from '../../utils/idempotency';
 import KeyboardAwareScrollView from '../../components/KeyboardAwareScrollView';
+import { FIRST_MEAL_EXAMPLES, finishFirstMeal } from '../../utils/firstMeal';
 
 const PORTIONS = [
   { key: 'small', label: 'Small', factor: 0.7 },
@@ -72,6 +73,13 @@ async function fetchEstimate(text) {
 
 export default function LogMealScreen() {
   const navigation = useNavigation();
+  const route = useRoute();
+  // New user's first open: a welcome header and examples; App.js asks about notifications after.
+  const firstMeal = Boolean(route?.params?.firstMeal);
+  const firstMealSaved = useRef(false);
+  useEffect(() => () => {
+    if (firstMeal && !firstMealSaved.current) finishFirstMeal('skipped');
+  }, [firstMeal]);
   const insets = useSafeAreaInsets();
   const headerPaddingTop = Math.max(insets.top, 16);
 
@@ -244,6 +252,19 @@ export default function LogMealScreen() {
         from_recent: Boolean(saveEstimate.fromRecent),
         from_recipe: mealSource === 'recipe',
       });
+      if (firstMeal) {
+        firstMealSaved.current = true;
+        navigation.goBack();
+        trackEvent('first_meal_logged', { has_carbs: saveCarbs != null });
+        finishFirstMeal('logged', {
+          name: saveEstimate.food_name || trimmed,
+          description: data?.meal?.description || trimmed,
+          loggedAt: data?.meal?.logged_at,
+          carbs: saveCarbs,
+          carbsEstimated: saveCarbsEstimated,
+        });
+        return;
+      }
       navigation.goBack();
       if (data?.duplicate) return;
 
@@ -385,9 +406,11 @@ export default function LogMealScreen() {
             <Ionicons name="arrow-back" size={22} color="white" />
           </TouchableOpacity>
           <View style={styles.headerText}>
-            <Text style={styles.headerTitle}>Log a meal</Text>
+            <Text style={styles.headerTitle}>{firstMeal ? 'Log your first meal' : 'Log a meal'}</Text>
             <Text style={styles.headerSubtitle}>
-              {minutesAgo === 0
+              {firstMeal
+                ? 'See the carbs in seconds'
+                : minutesAgo === 0
                 ? 'Logged as right now'
                 : `Logged as ${TIME_AGO_OPTIONS.find((o) => o.minutesAgo === minutesAgo)?.label}`}
             </Text>
@@ -400,6 +423,27 @@ export default function LogMealScreen() {
         style={{ marginTop: -28 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
 
         <View style={styles.content}>
+          {firstMeal ? (
+            <View style={styles.card}>
+              <SectionHead icon="sparkles" color={TEAL} title="Welcome! Try it with any meal" subtitle="Type what you ate today, or tap an example" />
+              <View style={styles.exampleWrap}>
+                {FIRST_MEAL_EXAMPLES.map((example) => (
+                  <TouchableOpacity
+                    key={example}
+                    style={[styles.exampleChip, description === example && styles.exampleChipOn]}
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      setPickedKey(null);
+                      setDescription(example);
+                      trackEvent('first_meal_example_tapped');
+                    }}
+                  >
+                    <Text style={[styles.exampleText, description === example && styles.exampleTextOn]}>{example}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          ) : null}
           {recent.length || recipeOptions.length ? (
             <View style={styles.card}>
               <SectionHead icon="flash" color={TEAL} title="Quick pick" subtitle="Tap a meal to fill it in" />
@@ -598,6 +642,11 @@ const styles = StyleSheet.create({
   },
   headerText: { flex: 1, marginLeft: 12 },
   headerTitle: { fontSize: 20, fontWeight: '900', color: 'white' },
+  exampleWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  exampleChip: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: '#F1F5F9', borderWidth: 1, borderColor: '#E2E8F0' },
+  exampleChipOn: { backgroundColor: '#E6F7F4', borderColor: Colors.primary },
+  exampleText: { fontSize: 13, fontWeight: '700', color: Colors.text },
+  exampleTextOn: { color: Colors.primary },
   headerSubtitle: { marginTop: 3, fontSize: 12, color: 'rgba(255,255,255,0.78)', fontWeight: '700' },
   content: { padding: 16, gap: 12 },
   card: {
