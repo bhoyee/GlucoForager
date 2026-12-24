@@ -77,6 +77,61 @@ def _send_resend_email(
         return None
 
 
+BREVO_API_URL = "https://api.brevo.com/v3/smtp/email"
+# 429 = too many requests; 402 = the plan's daily/monthly credits are used up.
+BREVO_LIMIT_CODES = {402, 429}
+
+
+def _send_brevo_email(
+    to_email: str, subject: str, html_body: str, reply_to: str | None = None, *, raise_on_limit: bool = False
+) -> str | None:
+    """Marketing send through Brevo. Returns Brevo's message id, or None if it failed."""
+    sender_name = settings.smtp_from_name or "GlucoForager"
+    sender_email = settings.marketing_from_address or settings.smtp_from_address or "hello@glucoforager.com"
+    payload = {
+        "sender": {"name": sender_name, "email": sender_email},
+        "to": [{"email": to_email}],
+        "subject": subject,
+        "htmlContent": html_body,
+    }
+    if reply_to:
+        payload["replyTo"] = {"email": reply_to}
+    try:
+        with httpx.Client(timeout=10.0) as client:
+            response = client.post(
+                BREVO_API_URL,
+                json=payload,
+                headers={"api-key": settings.brevo_api_key, "accept": "application/json"},
+            )
+        if response.status_code >= 400:
+            logger.error("Brevo API failed (%s): %s", response.status_code, response.text[:200])
+            if raise_on_limit and response.status_code in BREVO_LIMIT_CODES:
+                raise EmailLimitReached(response.text[:200])
+            return None
+        try:
+            return response.json().get("messageId") or "brevo"
+        except Exception:
+            return "brevo"
+    except EmailLimitReached:
+        raise
+    except Exception:
+        logger.exception("Brevo API request failed")
+        return None
+
+
+def _send_marketing_email(
+    to_email: str, subject: str, html_body: str, reply_to: str | None = None, *, raise_on_limit: bool = False
+) -> str | None:
+    """Marketing goes through Brevo when it's set up. A Brevo failure is not retried on Resend,
+    so marketing can never use up the daily limit that sign-in and password emails rely on.
+    Without Brevo it behaves as before (Resend, and SMTP for untracked sends)."""
+    if settings.brevo_api_key:
+        return _send_brevo_email(to_email, subject, html_body, reply_to=reply_to, raise_on_limit=raise_on_limit)
+    if raise_on_limit:
+        return _send_resend_email(to_email, subject, html_body, reply_to=reply_to, raise_on_limit=True)
+    return _send_email(to_email, subject, html_body, reply_to=reply_to)
+
+
 def _send_email(to_email: str, subject: str, html_body: str, reply_to: str | None = None) -> str | None:
     """Returns Resend's email id when sent via the Resend API, else None (SMTP
     fallback, or provider not configured) - there's no per-message id to track
@@ -279,9 +334,9 @@ def _send_campaign_email(to_email: str, subject: str, html_body: str, delivery_i
     from .email_tracking import add_tracking
 
     if delivery_id is None:
-        return _send_email(to_email, subject, html_body)
+        return _send_marketing_email(to_email, subject, html_body)
     # No SMTP fallback: it gives no id, so the result could never be matched to the person.
-    return _send_resend_email(to_email, subject, add_tracking(html_body, delivery_id), raise_on_limit=True)
+    return _send_marketing_email(to_email, subject, add_tracking(html_body, delivery_id), raise_on_limit=True)
 
 
 def send_newsletter_email(
@@ -1018,7 +1073,7 @@ def send_dunning_template_email(
     for token, value in (placeholders or {}).items():
         resolved_body = resolved_body.replace(f"{{{{{token}}}}}", value)
     html_body = _dunning_shell(to_email=to_email, user_id=user_id, heading=heading, body_html=resolved_body)
-    resend_id = _send_email(to_email, subject, html_body)
+    resend_id = _send_marketing_email(to_email, subject, html_body)
     logger.info("Sent dunning email to %s (subject=%r)", to_email, subject)
     return resend_id
 
@@ -1093,7 +1148,7 @@ def send_comeback_email(to_email: str, user_id: int, *, subject: str, heading: s
         button_label="Open GlucoForager",
         button_url=f"{_site_url()}/app",
     )
-    return _send_email(to_email, subject, html)
+    return _send_marketing_email(to_email, subject, html)
 
 
 def send_welcome_week_reminder_email(to_email: str, full_name: str | None, user_id: int, *, days_left: int) -> str | None:
@@ -1114,7 +1169,7 @@ def send_welcome_week_reminder_email(to_email: str, full_name: str | None, user_
         button_label="Keep Premium",
         button_url=f"{_site_url()}/resubscribe?openPremium=1",
     )
-    return _send_email(to_email, f"{days} left of your GlucoForager welcome week", html)
+    return _send_marketing_email(to_email, f"{days} left of your GlucoForager welcome week", html)
 
 
 def send_welcome_week_ended_email(
@@ -1149,7 +1204,7 @@ def send_welcome_week_ended_email(
         button_label="Upgrade to Premium",
         button_url=f"{_site_url()}/resubscribe?openPremium=1",
     )
-    return _send_email(to_email, "Your welcome week has ended. Here's what's still free", html)
+    return _send_marketing_email(to_email, "Your welcome week has ended. Here's what's still free", html)
 
 
 _UPDATE_HIGHLIGHTS = [
@@ -1324,7 +1379,7 @@ def render_welcome_week_relaunch_email(
 def send_welcome_week_relaunch_email(to_email: str, full_name: str | None, user_id: int, *, welcome_days: int = 7) -> str | None:
     """One-off: existing non-paying users get a fresh welcome week."""
     subject, html_body = render_welcome_week_relaunch_email(to_email, full_name, user_id, welcome_days=welcome_days)
-    return _send_email(to_email, subject, html_body, reply_to="hello@glucoforager.com")
+    return _send_marketing_email(to_email, subject, html_body, reply_to="hello@glucoforager.com")
 
 
 def _days_phrase(days: int) -> str:
