@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     # Brevo when this is set, so Resend's daily limit is kept for sign-in and account emails.
     brevo_api_key: str | None = Field(None, env="BREVO_API_KEY")
     marketing_from_address: str | None = Field(None, env="MARKETING_FROM_ADDRESS")
+    brevo_webhook_token: str | None = Field(None, env="BREVO_WEBHOOK_TOKEN")
     uploads_dir: str = Field("uploads", env="UPLOADS_DIR")
     openai_api_key: str | None = Field(None, env="OPENAI_API_KEY")
     openai_admin_api_key: str | None = Field(None, env="OPENAI_ADMIN_API_KEY")
