@@ -83,6 +83,7 @@ from .api.endpoints import (
     admin_newsletter,
     dunning,
     admin_dunning,
+    webhooks_brevo,
     webhooks_resend,
     admin_tips,
     app_swaps,
@@ -790,4 +791,5 @@ app.include_router(admin_newsletter.router, prefix="/api")
 app.include_router(dunning.router, prefix="/api")
 app.include_router(admin_dunning.router, prefix="/api")
 app.include_router(webhooks_resend.router, prefix="/api")
+app.include_router(webhooks_brevo.router, prefix="/api")
 app.include_router(admin_tips.router, prefix="/api")
