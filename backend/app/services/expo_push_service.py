@@ -51,7 +51,7 @@ def send_expo_push_messages(messages: list[dict], timeout_seconds: float = 15.0)
                 data = {}
 
             tickets = data.get("data")
-            if not response.ok or not isinstance(tickets, list):
+            if not response.is_success or not isinstance(tickets, list):
                 failure += len(batch)
                 failures.append(
                     {
