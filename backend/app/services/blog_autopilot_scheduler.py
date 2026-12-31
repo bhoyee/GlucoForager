@@ -5,7 +5,9 @@ import logging
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
-from .blog_autopilot import run_draft_day_job, run_weekly_plan_job
+from datetime import timedelta
+
+from .blog_autopilot import release_stuck_drafts, run_draft_day_job, run_weekly_plan_job
 
 logger = logging.getLogger(__name__)
 _SCHEDULER: BackgroundScheduler | None = None
@@ -16,6 +18,17 @@ def start_blog_autopilot_scheduler() -> None:
     global _SCHEDULER
     if _SCHEDULER:
         return
+
+    # One API process: anything still "drafting" at startup was cut off by the restart.
+    from ..database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        release_stuck_drafts(db, older_than=timedelta(0))
+    except Exception:  # noqa: BLE001
+        logger.exception("Blog autopilot: could not release interrupted drafts")
+    finally:
+        db.close()
 
     scheduler = BackgroundScheduler(timezone="Europe/London")
     scheduler.add_job(
