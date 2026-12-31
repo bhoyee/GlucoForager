@@ -367,6 +367,28 @@ def swap_topic(db: Session, topic: BlogTopic) -> BlogTopic | None:
     return reserve
 
 
+STUCK_AFTER = timedelta(minutes=30)
+INTERRUPTED = "Interrupted (the server restarted while writing) - press Write now to try again"
+
+
+def release_stuck_drafts(db: Session, older_than: timedelta = STUCK_AFTER) -> int:
+    """Mark drafts that never finished as failed so they can be retried.
+
+    A write runs in a background thread; a restart kills it and the topic would
+    otherwise stay "drafting" forever.
+    """
+    cutoff = datetime.utcnow() - older_than
+    result = db.execute(
+        update(BlogTopic)
+        .where(BlogTopic.status == "drafting", BlogTopic.updated_at <= cutoff)
+        .values(status="failed", error=INTERRUPTED, updated_at=datetime.utcnow())
+    )
+    db.commit()
+    if result.rowcount:
+        logger.warning("Blog autopilot: released %s interrupted draft(s)", result.rowcount)
+    return result.rowcount or 0
+
+
 def claim_topic(db: Session, *, today: date | None = None, topic_id: int | None = None) -> BlogTopic | None:
     """Atomically take today's planned topic (or a specific one), so a draft is written once."""
     query = db.query(BlogTopic.id)

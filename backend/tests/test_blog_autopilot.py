@@ -182,3 +182,51 @@ class DraftCleanupTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(__import__("os").getenv("TEST_DATABASE_URL"), "needs TEST_DATABASE_URL (Postgres)")
+class StuckDraftTest(unittest.TestCase):
+    def setUp(self):
+        import app.models  # noqa: F401
+        from app.database import Base, SessionLocal, engine
+        from app.models.blog_topic import BlogTopic
+
+        Base.metadata.create_all(engine)
+        self.BlogTopic = BlogTopic
+        self.db = SessionLocal()
+        self.addCleanup(self.db.close)
+        self.addCleanup(self._wipe)
+        self._wipe()
+
+    def _wipe(self):
+        self.db.rollback()
+        self.db.query(self.BlogTopic).filter(self.BlogTopic.keyword.like("stuck-test%")).delete(synchronize_session=False)
+        self.db.commit()
+
+    def _topic(self, keyword, status, minutes_ago):
+        from datetime import date, datetime, timedelta
+
+        t = self.BlogTopic(keyword=keyword, status=status, week_of=date(2026, 12, 21), updated_at=datetime.utcnow() - timedelta(minutes=minutes_ago))
+        self.db.add(t)
+        self.db.commit()
+        return t
+
+    def test_old_drafting_topics_are_released_recent_ones_kept(self):
+        from datetime import timedelta
+
+        from app.services import blog_autopilot
+
+        old = self._topic("stuck-test old", "drafting", 60 * 24)
+        fresh = self._topic("stuck-test fresh", "drafting", 2)
+        done = self._topic("stuck-test done", "drafted", 60 * 24)
+        self.assertEqual(blog_autopilot.release_stuck_drafts(self.db), 1)
+        for t in (old, fresh, done):
+            self.db.refresh(t)
+        self.assertEqual((old.status, fresh.status, done.status), ("failed", "drafting", "drafted"))
+        self.assertIn("Write now", old.error)
+        # At startup nothing can still be running, so every drafting topic is released.
+        self.assertEqual(blog_autopilot.release_stuck_drafts(self.db, older_than=timedelta(0)), 1)
+        self.db.refresh(fresh)
+        self.assertEqual(fresh.status, "failed")
+        # A released topic can be claimed again.
+        self.assertIsNotNone(blog_autopilot.claim_topic(self.db, topic_id=old.id))

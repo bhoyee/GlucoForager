@@ -58,6 +58,7 @@ def autopilot_overview(
     current_admin: AdminUser = Depends(get_current_admin),  # noqa: ARG001
     staff: AdminUser = Depends(require_staff_permission("blog.read")),  # noqa: ARG001
 ):
+    blog_autopilot.release_stuck_drafts(db)
     page_size = 12
     query = db.query(BlogTopic)
     total = query.count()
