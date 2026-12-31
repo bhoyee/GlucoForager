@@ -135,6 +135,7 @@ from .services.welcome_week_scheduler import start_welcome_week_scheduler
 from .services.streak_nudge_scheduler import start_streak_nudge_scheduler
 from .services.blog_autopilot_scheduler import start_blog_autopilot_scheduler
 from .services.campaign_queue import start_campaign_queue_scheduler
+from .services.push_campaigns import start_push_campaign_scheduler
 from .services.indexnow import start_indexnow_scheduler
 from .services.evening_summary import start_evening_summary_scheduler
 from .services.engagement_service import start_engagement_scheduler
@@ -428,6 +429,11 @@ def on_startup():
         start_campaign_queue_scheduler()
     except Exception as exc:  # noqa: BLE001
         logger.warning("Campaign email queue scheduler start failed: %s", exc)
+    try:
+        # Scheduled push campaigns and their delivery receipts.
+        start_push_campaign_scheduler()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Push campaign scheduler start failed: %s", exc)
     try:
         start_indexnow_scheduler()
     except Exception as exc:  # noqa: BLE001
