@@ -30,7 +30,7 @@ export default function Sitemap() {
         { name: 'Features Preview', path: '/#features', description: 'A quick look at the app’s core features' },
         { name: 'Testimonials', path: '/#testimonials', description: 'User stories and feedback' },
         { name: 'FAQ', path: '/#faq', description: 'Frequently asked questions about GlucoForager' },
-        { name: 'Contact', path: '/#contact', description: 'Contact form and support information' },
+        { name: 'Contact', path: '/contact', description: 'Contact form and support information' },
       ],
     },
     {
@@ -162,7 +162,7 @@ export default function Sitemap() {
             <Link href="/" className="inline-flex items-center gap-2 px-6 py-3 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition-colors font-medium">
               ← Back to Home
             </Link>
-            <Link href="/#contact" className="inline-flex items-center gap-2 px-6 py-3 bg-white text-teal-600 border border-teal-200 rounded-lg hover:bg-teal-50 transition-colors font-medium">
+            <Link href="/contact" className="inline-flex items-center gap-2 px-6 py-3 bg-white text-teal-600 border border-teal-200 rounded-lg hover:bg-teal-50 transition-colors font-medium">
               Contact Support
             </Link>
           </div>

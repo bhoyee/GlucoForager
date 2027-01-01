@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { QRCodeSVG } from 'qrcode.react';
 import Header from '../Header';
 import Footer from '../Footer';
-import Contact from '../Contact';
 import ScrollToTop from '../ScrollToTop';
 import DownloadModal from '../DownloadModal';
 import NewsletterPopup from '../NewsletterPopup';
@@ -434,7 +433,7 @@ export default function LandingV2({ latestPosts = [] }) {
               </h2>
               <p className="mt-4 text-sm text-[#4A5F62]">
                 Something else?{' '}
-                <a href="#contact" className="font-semibold text-[#1B7F74]">
+                <a href="/contact" className="font-semibold text-[#1B7F74]">
                   Get in touch
                 </a>
                 .
@@ -475,13 +474,6 @@ export default function LandingV2({ latestPosts = [] }) {
                   What’s included in Premium? →
                 </Link>
               </div>
-            </div>
-          </section>
-
-          {/* CONTACT */}
-          <section id="contact" className="rounded-[32px] bg-[#01404F] px-6 py-12 text-white sm:px-10">
-            <div className="mx-auto max-w-4xl">
-              <Contact />
             </div>
           </section>
         </div>
