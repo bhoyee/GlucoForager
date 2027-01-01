@@ -1,277 +1,362 @@
 import Link from 'next/link';
-import Image from 'next/image';
-import Footer from '../../components/Footer';
+import LegalPage, { H3, List, Note, P } from '../../components/legal/LegalPage';
 
-const LAST_UPDATED = 'December 10, 2026';
+export const metadata = {
+  title: 'Privacy Policy',
+  description: 'What GlucoForager collects, why, who we share it with, how long we keep it and how to delete your account.',
+  alternates: { canonical: '/privacy-policy' },
+};
 
-export default function PrivacyPolicy() {
+const UPDATED = '1 January 2027';
+
+const PROVIDERS = [
+  ['Oracle Cloud', 'Runs our servers and database', 'UK (London)'],
+  ['Vercel', 'Hosts our website', 'US'],
+  ['OpenAI', 'Reads food photos, barcodes and menus; GlucoGuide answers; recipes', 'US'],
+  ['Google Gemini', 'Backup AI for the same features', 'US'],
+  [
+    'DeepSeek',
+    'Backup for writing recipes. Gets the ingredients and food preferences for the recipe, never your name, email, photos or glucose readings',
+    'China',
+  ],
+  ['Runware', 'Creates recipe pictures from the recipe text', 'US'],
+  ['RevenueCat, Apple, Google', 'Manage Premium subscriptions (we never see card details)', 'US'],
+  ['Resend', 'Sends account emails, such as sign-in and password emails', 'US'],
+  ['Brevo', 'Sends newsletters and update emails', 'EU'],
+  ['PostHog', 'App usage analytics, to see which features help', 'EU'],
+  ['Expo, Google, Apple', 'Deliver push notifications to your phone', 'US'],
+  ['Cloudflare', 'Stores recipe and food pictures (not your photos)', 'Global'],
+];
+
+function ProviderTable() {
   return (
-    <div className="min-h-screen bg-white">
-      {/* Simple Header */}
-      <header className="sticky top-0 z-50 w-full border-b border-gray-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/60">
-        <div className="container mx-auto flex h-16 items-center justify-between px-4">
-          <Link href="/" className="flex items-center gap-2">
-                 {/* Logo - Using actual image */}
-                      <div className="relative h-10 w-10">
-                        <Image 
-                          src="/images/logo.png" 
-                          alt="GlucoForager Logo" 
-                          width={40}
-                          height={40}
-                          className="object-contain"
-                          priority
-                        />
-                      </div>
-            <span className="text-xl font-bold text-gray-900">GlucoForager</span>
-          </Link>
-          <Link 
-            href="/" 
-            className="text-teal-600 hover:text-teal-700 font-medium"
-          >
-            Back to Home
-          </Link>
-        </div>
-      </header>
-
-      <div className="container mx-auto px-4 py-12 max-w-4xl">
-        <div className="mb-12">
-          <h1 className="text-4xl font-bold text-gray-900 mb-4">Privacy Policy</h1>
-          <p className="text-gray-600">Last updated: {LAST_UPDATED}</p>
-        </div>
-
-        {/* ... rest of the privacy policy content remains the same ... */}
-        <div className="prose prose-lg max-w-none">
-          <section className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">1. Introduction</h2>
-            <p className="text-gray-700 mb-4">
-              Welcome to GlucoForager ("we," "our," or "us"). We are committed to protecting your personal information and your right to privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our mobile application and services.
-            </p>
-            <p className="text-gray-700">
-              Please read this privacy policy carefully. If you do not agree with the terms of this privacy policy, please do not access the application.
-            </p>
-          </section>
-
-          <section className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">2. Information We Collect</h2>
-            <h3 className="text-xl font-semibold text-gray-800 mb-3">Personal Information</h3>
-            <p className="text-gray-700 mb-3">
-              When you use GlucoForager, we may collect:
-            </p>
-            <ul className="list-disc pl-6 text-gray-700 mb-4">
-              <li>Email address (if you choose to create an account)</li>
-              <li>Name (optional)</li>
-              <li>Recipe preferences and saved recipes</li>
-            </ul>
-
-            <h3 className="text-xl font-semibold text-gray-800 mb-3">Health Information</h3>
-            <p className="text-gray-700 mb-3">
-              Because GlucoForager is built around diabetes-friendly nutrition, we also collect health-related information you choose to provide, including:
-            </p>
-            <ul className="list-disc pl-6 text-gray-700 mb-4">
-              <li>Diabetes type / status</li>
-              <li>Dietary preferences, restrictions, and food allergen or exclusion choices</li>
-              <li>Glucose readings, glucose targets and carb goals you enter</li>
-              <li>Meals you log, including estimated carbs</li>
-            </ul>
-            <p className="text-gray-700 mb-4">
-              This is treated as sensitive health information under applicable law (see Sections 9–11 for the specific rights and protections that apply to it).
-            </p>
-
-            <h3 className="text-xl font-semibold text-gray-800 mb-3">Automatically Collected Information</h3>
-            <p className="text-gray-700 mb-3">
-              We may automatically collect:
-            </p>
-            <ul className="list-disc pl-6 text-gray-700">
-              <li>Device information (type, operating system, unique device identifiers)</li>
-              <li>Your approximate country, worked out from your IP address and your phone&apos;s region setting (see &quot;Country detection&quot; below)</li>
-              <li>Push notification token, if you enable notifications</li>
-              <li>Usage data (features used, time spent in app)</li>
-              <li>App performance data (crash reports, errors)</li>
-              <li>Whether our blog, newsletter and update emails are delivered, opened and clicked, so we can send more of what people find useful. You can unsubscribe using the link in those emails</li>
-            </ul>
-
-            <h3 className="text-xl font-semibold text-gray-800 mb-3 mt-6">Country detection</h3>
-            <p className="text-gray-700 mb-3">
-              To show nutrition labels in your country&apos;s format and suggest foods that are common where you live, we work out your approximate country when you use the app, from your IP address and your phone&apos;s region setting.
-            </p>
-            <ul className="list-disc pl-6 text-gray-700 mb-3">
-              <li>We store only the two-letter country code (at most one per day, kept for 30 days), never your IP address.</li>
-              <li>The lookup runs on our own servers; your IP address is not sent to anyone else for this.</li>
-              <li>A country you choose yourself in Profile &rsaquo; Food Preferences always takes priority, and you can change it at any time.</li>
-            </ul>
-            <p className="text-gray-600 text-sm">
-              IP geolocation by <a href="https://db-ip.com" className="underline" target="_blank" rel="noopener noreferrer">DB-IP</a>, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" className="underline" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.
-            </p>
-          </section>
-
-          <section className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">3. How We Use Your Information</h2>
-            <p className="text-gray-700 mb-3">
-              We use the information we collect to:
-            </p>
-            <ul className="list-disc pl-6 text-gray-700 mb-4">
-              <li>Provide and maintain our services</li>
-              <li>Personalize your experience with diabetes-friendly recipe suggestions</li>
-              <li>Improve our AI algorithms and app functionality</li>
-              <li>Communicate with you about updates, features, and offers</li>
-              <li>Ensure app security and prevent fraud</li>
-              <li>Comply with legal obligations</li>
-            </ul>
-          </section>
-
-          <section className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">4. AI & Photo Processing</h2>
-            <p className="text-gray-700 mb-4">
-              When you use our AI food recognition or recipe generation features:
-            </p>
-            <ul className="list-disc pl-6 text-gray-700 mb-4">
-              <li>Food photos and recipe text are processed by our AI service providers: OpenAI, Google Gemini, DeepSeek, and Runware (for AI-generated recipe images)</li>
-              <li>Food photos are used to detect ingredients and are not retained on our servers once that processing step completes</li>
-              <li>Only the detected ingredients, not the photo itself, are used to generate recipe suggestions</li>
-            </ul>
-          </section>
-
-          <section className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">5. Data Sharing & Third Parties</h2>
-            <p className="text-gray-700 mb-3">
-              We do not sell your personal information. We share information only with service providers who help us operate GlucoForager, including:
-            </p>
-            <ul className="list-disc pl-6 text-gray-700 mb-4">
-              <li><strong>Subscription billing:</strong> RevenueCat, and the Apple App Store / Google Play, to process and manage your subscription</li>
-              <li><strong>AI processing:</strong> OpenAI, Google Gemini, DeepSeek, and Runware, as described in Section 4</li>
-              <li><strong>Email delivery:</strong> Resend, to send account and transactional emails</li>
-            </ul>
-            <p className="text-gray-700">
-              Each of these providers processes information only as needed to perform their service for us.
-            </p>
-          </section>
-
-          <section className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">6. Data Retention</h2>
-            <p className="text-gray-700 mb-3">
-              We retain your account information for as long as your account is active. If you request deletion, we delete your account and associated personal data within 30 days as described in Section 14, unless we are required to retain certain information for legal, security, or fraud-prevention purposes.
-            </p>
-            <p className="text-gray-700">
-              Food photos submitted for AI recognition are not retained after processing, as described in Section 4.
-            </p>
-          </section>
-
-          <section className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">7. International Data Transfers</h2>
-            <p className="text-gray-700">
-              Our AI and service providers are based in the United States. If you are located in the European Economic Area, the United Kingdom, or elsewhere outside the US, using GlucoForager means your information may be transferred to and processed in the US. We rely on the safeguards each provider makes available for these transfers.
-            </p>
-          </section>
-
-          <section className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">8. Data Security</h2>
-            <p className="text-gray-700">
-              We implement appropriate technical and organizational security measures to protect your personal information. However, please note that no method of electronic transmission or storage is 100% secure, and we cannot guarantee absolute security.
-            </p>
-          </section>
-
-            <section className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">9. Your Rights (GDPR & UK GDPR)</h2>
-            <p className="text-gray-700 mb-3">
-                Under the General Data Protection Regulation (GDPR) and UK GDPR, you have the right to:
-            </p>
-            <ul className="list-disc pl-6 text-gray-700 mb-4">
-                <li><strong>Right of access:</strong> Request copies of your personal data</li>
-                <li><strong>Right to rectification:</strong> Request correction of inaccurate data</li>
-                <li><strong>Right to erasure:</strong> Request deletion of your personal data</li>
-                <li><strong>Right to restrict processing:</strong> Request restriction of processing</li>
-                <li><strong>Right to data portability:</strong> Request transfer of your data</li>
-                <li><strong>Right to object:</strong> Object to processing of your data</li>
-            </ul>
-            <p className="text-gray-700 mb-3">
-                We process most account information under our contract with you (to provide the app) and to meet legal obligations. Health information described in Section 2 is processed only on the basis of your <strong>explicit consent</strong>, which you may withdraw at any time by contacting us or deleting your account.
-            </p>
-            <p className="text-gray-700">
-                To exercise these rights, contact us at hello@glucoforager.com. We will respond within one month.
-            </p>
-            </section>
-
-          <section className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">10. California Privacy Rights (CCPA/CPRA)</h2>
-            <p className="text-gray-700 mb-3">
-              If you are a California resident, you have the right to:
-            </p>
-            <ul className="list-disc pl-6 text-gray-700 mb-4">
-              <li><strong>Right to know:</strong> Request what personal information we have collected about you</li>
-              <li><strong>Right to delete:</strong> Request deletion of your personal information</li>
-              <li><strong>Right to correct:</strong> Request correction of inaccurate personal information</li>
-              <li><strong>Right to opt out of sale or sharing:</strong> We do not sell or share your personal information</li>
-              <li><strong>Right to limit use of sensitive personal information:</strong> Your health information (Section 2) is sensitive personal information under the CPRA; we use it only to provide the app's core features</li>
-            </ul>
-            <p className="text-gray-700">
-              We will not discriminate against you for exercising any of these rights. To exercise them, contact us at hello@glucoforager.com.
-            </p>
-          </section>
-
-          <section className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">11. Washington Consumer Health Data</h2>
-            <p className="text-gray-700 mb-3">
-              Washington's My Health My Data Act treats certain health-related information as "consumer health data." Diabetes type/status and related dietary and food-exclusion preferences described in Section 2 fall into this category.
-            </p>
-            <ul className="list-disc pl-6 text-gray-700 mb-4">
-              <li>We collect and use this data only as needed to provide GlucoForager's diabetes-friendly recipe features</li>
-              <li>We do not sell consumer health data</li>
-              <li>We do not use consumer health data for geofenced advertising</li>
-              <li>You may withdraw your consent to our collection or use of this data at any time by contacting us or deleting your account (Section 14)</li>
-            </ul>
-            <p className="text-gray-700">
-              To exercise these rights, contact us at hello@glucoforager.com.
-            </p>
-          </section>
-
-          <section className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">12. Children's Privacy</h2>
-            <p className="text-gray-700">
-              Our services are not intended for individuals under 18 years of age. We do not knowingly collect personal information from children. If you are a parent or guardian and believe your child has provided us with personal information, please contact us.
-            </p>
-          </section>
-
-          <section className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">13. Changes to This Policy</h2>
-            <p className="text-gray-700">
-              We may update this Privacy Policy from time to time. We will notify you of any changes by posting the new Privacy Policy on this page and updating the "Last updated" date.
-            </p>
-          </section>
-
-          <section className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">14. Account Deletion</h2>
-            <p className="text-gray-700 mb-3">
-              You can request deletion of your account and associated personal data at any time.
-            </p>
-            <ul className="list-disc pl-6 text-gray-700 mb-3">
-              <li>Email us at hello@glucoforager.com with the subject "Delete My Account".</li>
-              <li>Include the email address associated with your GlucoForager account.</li>
-            </ul>
-            <p className="text-gray-700 mb-4">
-              We will delete your account and associated personal data within 30 days, unless we are required to
-              retain certain information for legal, security, or fraud-prevention purposes.
-            </p>
-          </section>
-
-          <section className="mb-8">
-            <h2 className="text-2xl font-bold text-gray-900 mb-4">15. Contact Us</h2>
-            <p className="text-gray-700">
-              If you have questions or concerns about this Privacy Policy, please contact us at:
-            </p>
-            <p className="text-gray-700 mt-2">
-              Email: hello@glucoforager.com
-            </p>
-          </section>
-        </div>
-
-        <div className="mt-12 pt-8 border-t border-gray-200">
-          <a href="/" className="text-teal-600 hover:text-teal-700 font-medium">
-            Back to Home
-          </a>
-        </div>
-      </div>
-      <Footer />
+    <div className="overflow-hidden rounded-2xl border border-[#E6ECEC]">
+      <table className="w-full text-left text-sm">
+        <thead className="bg-[#F3F7F6] text-[11px] uppercase tracking-[0.1em] text-[#4A5F62]">
+          <tr>
+            <th className="px-4 py-3 font-bold">Provider</th>
+            <th className="px-4 py-3 font-bold">What they do for us</th>
+            <th className="hidden px-4 py-3 font-bold sm:table-cell">Where</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-[#EEF2F2] text-[#3D5255]">
+          {PROVIDERS.map(([name, what, where]) => (
+            <tr key={name} className="align-top">
+              <td className="px-4 py-3 font-semibold text-[#0E2A2D]">{name}</td>
+              <td className="px-4 py-3">
+                {what}
+                <span className="mt-1 block text-xs text-[#8AA0A3] sm:hidden">{where}</span>
+              </td>
+              <td className="hidden whitespace-nowrap px-4 py-3 sm:table-cell">{where}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
 
+const mail = (
+  <a href="mailto:hello@glucoforager.com" className="font-semibold text-[#1B7F74] underline">
+    hello@glucoforager.com
+  </a>
+);
+
+const sections = [
+  {
+    id: 'who',
+    title: 'Who we are',
+    body: (
+      <P>
+        This policy explains how GlucoForager (“we”, “us”) handles your personal information when you use our app, our website
+        (glucoforager.com) and our emails. If you have any questions, email {mail}.
+      </P>
+    ),
+  },
+  {
+    id: 'collect',
+    title: 'What we collect',
+    body: (
+      <>
+        <H3>Your account</H3>
+        <List
+          items={['Email address and name', 'Your password, stored only in a scrambled (hashed) form', 'Your plan and subscription status']}
+        />
+        <H3>Health and food information you choose to give us</H3>
+        <List
+          items={[
+            'Diabetes type, carb goal and glucose targets',
+            'Dietary preferences, allergies and foods you want to avoid',
+            'Meals you log, with estimated carbs, and glucose readings you enter',
+            'Questions you ask GlucoGuide, recipes you save, favourites and your shopping list',
+          ]}
+        />
+        <Note>
+          This is sensitive health information. We use it only to run the app for you, with your explicit consent, and never for
+          advertising.
+        </Note>
+        <H3>Photos</H3>
+        <P>
+          When you scan a meal, a fridge or a menu, the photo is sent securely to our AI provider to work out what’s in it. We don’t keep
+          the photo once that’s done; we keep only the result, such as the food name and estimated carbs.
+        </P>
+        <H3>Your device and how you use the app</H3>
+        <List
+          items={[
+            'Device type, operating system and app version',
+            'Your push notification token, if you turn notifications on',
+            'Which features you use and when, and crash or error reports',
+            'Your approximate country (see “Country detection” below)',
+            'Your answer to “How did you hear about us?”, if you give one',
+          ]}
+        />
+        <H3>Emails</H3>
+        <P>
+          For our newsletters and update emails, we record whether each email was delivered, opened and clicked, so we can send more of what
+          people find useful. You can unsubscribe with the link in any of those emails.
+        </P>
+        <H3>Our website</H3>
+        <List
+          items={[
+            'If you use the free carb checker, the meal you type, and a scrambled version of your IP address used only to apply the daily limit',
+            'Messages you send through the contact form, and your email if you sign up to the newsletter',
+          ]}
+        />
+        <H3>Country detection</H3>
+        <P>
+          To show nutrition labels in your country’s format and suggest foods that are common where you live, we work out your approximate
+          country from your IP address and your phone’s region setting.
+        </P>
+        <List
+          items={[
+            'We store only the two-letter country code (at most one a day, kept for 30 days), never your IP address.',
+            'The lookup runs on our own servers. Your IP address isn’t sent to anyone else for this.',
+            'A country you choose yourself in Profile › Food Preferences always takes priority.',
+          ]}
+        />
+        <p className="text-xs text-[#8AA0A3]">
+          IP geolocation by{' '}
+          <a href="https://db-ip.com" className="underline" target="_blank" rel="noopener noreferrer">
+            DB-IP
+          </a>
+          , licensed under{' '}
+          <a href="https://creativecommons.org/licenses/by/4.0/" className="underline" target="_blank" rel="noopener noreferrer">
+            CC BY 4.0
+          </a>
+          .
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'use',
+    title: 'How we use it',
+    body: (
+      <>
+        <List
+          items={[
+            <>
+              <strong>To run the app</strong> — your account, scans, logs, recipes, insights and weekly recap (our contract with you; your
+              explicit consent for health information).
+            </>,
+            <>
+              <strong>To send notifications and emails</strong> — meal reminders, your weekly recap, account emails and, if you haven’t
+              opted out, updates and tips (your consent or our legitimate interest; you can switch these off).
+            </>,
+            <>
+              <strong>To improve GlucoForager</strong> — understanding which features help, fixing bugs and improving accuracy (our
+              legitimate interest).
+            </>,
+            <>
+              <strong>To keep things safe</strong> — preventing abuse, fraud and misuse of free uses (our legitimate interest).
+            </>,
+            <>
+              <strong>To meet legal duties</strong> — such as tax records for subscriptions (legal obligation).
+            </>,
+          ]}
+        />
+        <P>We don’t sell your personal information, we don’t show adverts, and we don’t use your health information for marketing.</P>
+      </>
+    ),
+  },
+  {
+    id: 'ai',
+    title: 'AI processing',
+    body: (
+      <P>
+        Photo scans, menu scans, GlucoGuide, food swaps and recipe ideas are powered by AI providers (listed below). They receive only
+        what’s needed for the task, such as the photo or question, plus relevant preferences like your diabetes type or carb goal. They
+        process it only to give us the answer.
+      </P>
+    ),
+  },
+  {
+    id: 'sharing',
+    title: 'Who we share it with',
+    body: (
+      <>
+        <P>We share information only with companies that help us run GlucoForager, and only what each one needs:</P>
+        <ProviderTable />
+        <P>We may also share information if the law requires it, or to protect the safety of our users or others.</P>
+      </>
+    ),
+  },
+  {
+    id: 'choices',
+    title: 'Notifications and emails',
+    body: (
+      <List
+        items={[
+          'Push notifications: turn them on or off in the app or in your phone’s settings.',
+          'Newsletters and update emails: use the unsubscribe link in any of them.',
+          'We’ll still send important account emails, such as password resets.',
+        ]}
+      />
+    ),
+  },
+  {
+    id: 'retention',
+    title: 'How long we keep it',
+    body: (
+      <List
+        items={[
+          'Your account and logs: for as long as you have an account.',
+          'When you delete your account, we delete your personal information within 30 days, except anything we must keep by law (for example, tax records).',
+          'Food photos: not kept after they’ve been processed.',
+          'Country codes: 30 days.',
+        ]}
+      />
+    ),
+  },
+  {
+    id: 'transfers',
+    title: 'International transfers',
+    body: (
+      <P>
+        Some providers are outside the UK and EU, mainly in the US, and one backup recipe provider (DeepSeek) is in China. Where your
+        information leaves the UK or EU, we rely on the legal safeguards available for that transfer, such as standard contractual clauses,
+        and we send only what’s needed. DeepSeek receives only the ingredients and food preferences needed to write a recipe.
+      </P>
+    ),
+  },
+  {
+    id: 'security',
+    title: 'Keeping it safe',
+    body: (
+      <P>
+        Information is encrypted in transit, passwords are hashed, and access to our systems is limited to the people who need it. No system
+        is perfectly secure, but we work hard to protect your information and will tell you if a breach affects you.
+      </P>
+    ),
+  },
+  {
+    id: 'rights',
+    title: 'Your rights (UK and EU)',
+    body: (
+      <>
+        <P>Under the UK GDPR and EU GDPR you can ask us to:</P>
+        <List
+          items={[
+            'give you a copy of your information',
+            'correct anything that’s wrong',
+            'delete your information',
+            'limit or object to how we use it',
+            'send your information to you or another service',
+            'withdraw your consent for health information at any time (this may stop some features working)',
+          ]}
+        />
+        <P>
+          Email {mail} and we’ll reply within one month. If you’re unhappy with our answer, you can complain to the Information
+          Commissioner’s Office (ico.org.uk) in the UK, or your local data protection authority in the EU.
+        </P>
+      </>
+    ),
+  },
+  {
+    id: 'us',
+    title: 'Your rights (US)',
+    body: (
+      <>
+        <H3>California (CCPA/CPRA)</H3>
+        <P>
+          You can ask to know, delete or correct the personal information we hold about you. We don’t sell or share your personal
+          information for advertising, and we use your health information only to provide the app. We won’t treat you differently for using
+          your rights.
+        </P>
+        <H3>Washington (My Health My Data Act) and other states</H3>
+        <P>
+          Your diabetes information is consumer health data. We collect and use it only to provide GlucoForager, we don’t sell it, and we
+          don’t use it for geofenced advertising. You can withdraw consent or ask us to delete it at any time.
+        </P>
+        <P>To use any of these rights, email {mail}.</P>
+      </>
+    ),
+  },
+  {
+    id: 'delete',
+    title: 'Deleting your account',
+    body: (
+      <>
+        <P>
+          In the app, go to <strong>Profile › Edit Personal Info › Delete account</strong>. You can also email {mail} with the subject
+          “Delete my account” from the email address on your account.
+        </P>
+        <P>
+          Deleting your account doesn’t cancel a Premium subscription. Please cancel it in your App Store or Google Play settings (see our{' '}
+          <Link href="/terms#billing" className="font-semibold text-[#1B7F74] underline">
+            Terms
+          </Link>
+          ).
+        </P>
+      </>
+    ),
+  },
+  {
+    id: 'children',
+    title: 'Children',
+    body: (
+      <P>
+        GlucoForager is for adults aged 18 and over. We don’t knowingly collect information from children. If you think a child has given us
+        information, contact us and we’ll delete it.
+      </P>
+    ),
+  },
+  {
+    id: 'changes',
+    title: 'Changes to this policy',
+    body: (
+      <P>
+        We may update this policy. The date at the top shows when it last changed. If we make important changes, we’ll tell you in the app
+        or by email.
+      </P>
+    ),
+  },
+  {
+    id: 'contact',
+    title: 'Contact us',
+    body: <P>Questions or requests about your privacy? Email {mail}.</P>,
+  },
+];
+
+const summary = [
+  { tone: 'bg-[#E3F4EE]', title: 'Never sold', text: 'We don’t sell your information and there are no adverts in the app.' },
+  { tone: 'bg-[#FFF6DD]', title: 'Health info', text: 'Used only to run the app for you, with your consent.' },
+  { tone: 'bg-[#E4F1FB]', title: 'Photos', text: 'Analysed to find the food, then not kept.' },
+  { tone: 'bg-[#FDEBDD]', title: 'You’re in control', text: 'Delete your account in the app any time, or ask us for a copy.' },
+];
+
+export default function PrivacyPolicyPage() {
+  return (
+    <LegalPage
+      title="Privacy Policy"
+      updated={UPDATED}
+      intro="What we collect, why we need it, who helps us run GlucoForager and the choices you have. In plain English."
+      summary={summary}
+      sections={sections}
+      related={[
+        { href: '/terms', label: 'Terms & Conditions' },
+        { href: '/cookie-policy', label: 'Cookie Policy' },
+      ]}
+    />
+  );
+}
