@@ -1,4 +1,4 @@
-import HomePageClient from "../components/HomePageClient";
+import LandingV2 from "../components/home/LandingV2";
 import { faqs } from "../lib/faqData";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || process.env.API_URL || "http://localhost:8010";
@@ -49,7 +49,7 @@ export default async function HomePage() {
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
-      <HomePageClient latestPosts={latestPosts} />
+      <LandingV2 latestPosts={latestPosts} />
     </>
   );
 }
