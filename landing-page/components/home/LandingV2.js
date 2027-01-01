@@ -209,12 +209,12 @@ export default function LandingV2({ latestPosts = [] }) {
       <Header onDownloadClick={openDownload} />
 
       <main className="pt-24">
-        <div className="mx-auto max-w-[1180px] space-y-6 px-4 sm:px-6 md:space-y-8">
+        <div className="container mx-auto space-y-6 px-4 md:space-y-8">
           {/* HERO */}
           <section id="hero" className="relative overflow-hidden rounded-[32px] bg-[#E3F4EE] px-6 pb-0 pt-10 sm:px-10 md:px-14 md:pt-14">
-            <div className="grid items-end gap-8 md:grid-cols-[1.1fr_1fr]">
+            <div className="grid items-end gap-8 md:grid-cols-[1.1fr_1fr] md:items-start">
               <div className="pb-10 md:pb-16">
-                <h1 className="mb-5 text-[2.5rem] font-bold leading-[1.03] tracking-[-0.035em] sm:text-[3.4rem] lg:text-[3.6rem]">
+                <h1 className="mb-5 max-w-[540px] text-[2.5rem] font-bold leading-[1.03] tracking-[-0.035em] sm:text-[3.4rem] lg:text-[3.6rem]">
                   Know what a meal will do to your blood sugar.
                   <span className="text-[#1B7F74]"> Before you eat it.</span>
                 </h1>
@@ -608,7 +608,7 @@ export default function LandingV2({ latestPosts = [] }) {
           </section>
         </div>
 
-        <p className="mx-auto max-w-[1180px] px-6 pb-2 pt-8 text-center text-xs text-[#4A5F62]">
+        <p className="container mx-auto px-4 pb-2 pt-8 text-center text-xs text-[#4A5F62]">
           GlucoForager gives food information and estimates to support everyday choices. It isn’t a medical device and doesn’t replace
           advice from your healthcare team.
         </p>
