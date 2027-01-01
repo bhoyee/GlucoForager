@@ -135,7 +135,7 @@ export default function Footer() {
             <h4 className="font-semibold text-lg mb-4 text-white">Support</h4>
             <ul className="space-y-3">
               <li><a href={homeSectionHref('#faq')} className="text-gray-400 hover:text-teal-400 transition-colors">FAQ</a></li>
-              <li><a href={homeSectionHref('#contact')} className="text-gray-400 hover:text-teal-400 transition-colors">Contact Us</a></li>
+              <li><a href="/contact" className="text-gray-400 hover:text-teal-400 transition-colors">Contact Us</a></li>
               <li><a href="/privacy-policy" className="text-gray-400 hover:text-teal-400 transition-colors">Privacy Policy</a></li>
               <li><a href="/terms" className="text-gray-400 hover:text-teal-400 transition-colors">Terms & Conditions</a></li>
             </ul>

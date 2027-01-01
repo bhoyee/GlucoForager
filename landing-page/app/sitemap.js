@@ -16,6 +16,7 @@ export default async function sitemap() {
     '/features',
     '/pricing',
     '/download',
+    '/contact',
     '/careers',
     '/blog',
     '/recipes',

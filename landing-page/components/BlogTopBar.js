@@ -35,7 +35,7 @@ export default function BlogTopBar({ rightHref = '/', rightLabel = 'Back to home
           <Link href="/blog" className="text-gray-600 hover:text-teal-600 transition-colors">
             Blog
           </Link>
-          <Link href="/#contact" className="text-gray-600 hover:text-teal-600 transition-colors">
+          <Link href="/contact" className="text-gray-600 hover:text-teal-600 transition-colors">
             Contact
           </Link>
         </nav>

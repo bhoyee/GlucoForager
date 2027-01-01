@@ -66,7 +66,7 @@ export default function Header({ onDownloadClick }) {
           <a href={homeSectionHref('#blog')} className="text-gray-600 hover:text-teal-600 transition-colors">
             Blog
           </a>
-          <a href={homeSectionHref('#contact')} className="text-gray-600 hover:text-teal-600 transition-colors">
+          <a href="/contact" className="text-gray-600 hover:text-teal-600 transition-colors">
             Contact
           </a>
         </nav>
@@ -147,7 +147,7 @@ export default function Header({ onDownloadClick }) {
               Blog
             </a>
             <a
-              href={homeSectionHref('#contact')}
+              href="/contact"
               onClick={() => setIsMenuOpen(false)}
               className="block py-3 px-4 text-gray-700 hover:text-teal-600 hover:bg-gray-50 rounded-lg transition-colors"
             >
