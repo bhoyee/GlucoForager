@@ -1,7 +1,9 @@
 import { Fragment } from 'react';
 import Link from 'next/link';
 import Footer from '../../components/Footer';
-import BlogTopBar from '../../components/BlogTopBar';
+import Header from '../../components/Header';
+import PageHero, { HeroTicks } from '../../components/PageHero';
+import { Phone } from '../../components/home/parts';
 import AppDownloadCard from '../../components/AppDownloadCard';
 import {
   MEAL_FILTERS,
@@ -20,7 +22,9 @@ export const revalidate = 600;
 const PAGE_SIZE = 24;
 
 const pageTitle = (meal, quick) => {
-  const quickLabel = { low_carb: 'Low-Carb', under_20: 'Quick (Under 20 Min)', high_protein: 'High-Protein', vegetarian: 'Vegetarian' }[quick];
+  const quickLabel = { low_carb: 'Low-Carb', under_20: 'Quick (Under 20 Min)', high_protein: 'High-Protein', vegetarian: 'Vegetarian' }[
+    quick
+  ];
   const mealLabel = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack' }[meal];
   return ['Diabetes-Friendly', quickLabel, mealLabel, 'Recipes'].filter(Boolean).join(' ');
 };
@@ -52,8 +56,10 @@ function FilterChip({ href, active, children }) {
     <Link
       href={href}
       scroll={false}
-      className={`whitespace-nowrap rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${
-        active ? 'border-teal-700 bg-teal-700 text-white' : 'border-gray-200 bg-white text-gray-700 hover:border-teal-600 hover:text-teal-700'
+      className={`flex-none whitespace-nowrap rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${
+        active
+          ? 'border-teal-700 bg-teal-700 text-white'
+          : 'border-gray-200 bg-white text-gray-700 hover:border-teal-600 hover:text-teal-700'
       }`}
     >
       {children}
@@ -84,7 +90,11 @@ function RecipeCard({ recipe }) {
         <span className="text-xs font-semibold uppercase tracking-wide text-teal-700">{MEAL_LABEL[recipe.meal_type] || 'Recipe'}</span>
         <h2 className="mt-1 text-lg font-bold leading-snug text-gray-900 group-hover:text-teal-800">{recipe.name}</h2>
         <div className="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-3 text-sm text-gray-600">
-          {recipe.carbs != null ? <span><strong className="text-gray-900">{round(recipe.carbs)}g</strong> carbs</span> : null}
+          {recipe.carbs != null ? (
+            <span>
+              <strong className="text-gray-900">{round(recipe.carbs)}g</strong> carbs
+            </span>
+          ) : null}
           {recipe.calories != null ? <span>{round(recipe.calories)} kcal</span> : null}
           {time ? <span>{time}</span> : null}
         </div>
@@ -119,119 +129,152 @@ export default async function RecipesIndexPage({ searchParams }) {
   };
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-gray-50 to-white">
+    <div className="min-h-screen bg-white">
       {/* eslint-disable-next-line react/no-danger */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <BlogTopBar rightHref="/download" rightLabel="Get the app" wide />
-
-      <section className="bg-gradient-to-br from-teal-800 to-emerald-700 text-white">
-        <div className="mx-auto w-full max-w-screen-2xl px-4 sm:px-6 lg:px-10 py-12 md:py-16">
-          <p className="text-sm font-semibold uppercase tracking-widest text-teal-100">Free recipe library</p>
-          <h1 className="mt-2 max-w-3xl text-3xl font-extrabold leading-tight md:text-5xl">{title}</h1>
-          <p className="mt-4 max-w-2xl text-lg text-teal-50/90">
-            Simple meals built for steadier blood sugar, with carbs, protein and fiber for every serving.
-            Want recipes made from what's already in your fridge? The GlucoForager app does that in seconds.
+      <Header />
+      <main className="pt-20">
+        <PageHero
+          eyebrow="Free recipe library"
+          title={title}
+          flush
+          asideClassName="hidden lg:block"
+          aside={
+            <div className="relative mx-auto h-[420px] w-[300px]">
+              <Phone
+                src="/screenshots/app/recipes.webp"
+                alt="GlucoForager recipes screen with scan my fridge and type ingredients"
+                className="absolute left-1/2 top-0 w-[280px] -translate-x-1/2"
+              />
+            </div>
+          }
+        >
+          <p className="mt-5 max-w-2xl text-[17px] leading-relaxed text-white/80">
+            Simple meals built for steadier blood sugar, with carbs, protein and fibre worked out for every serving. Want recipes made from
+            what’s already in your fridge? The GlucoForager app does that in seconds.
           </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link href="/download" className="rounded-full bg-white px-6 py-3 font-semibold text-teal-800 shadow hover:bg-teal-50">
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link href="/download" className="rounded-full bg-white px-6 py-3 font-semibold text-[#0E2A2D] shadow hover:bg-[#E3F4EE]">
               Get the free app
             </Link>
-            <Link href="/features" className="rounded-full border border-white/40 px-6 py-3 font-semibold text-white hover:bg-white/10">
+            <Link href="/features" className="rounded-full border border-white/30 px-6 py-3 font-semibold text-white hover:bg-white/10">
               See how it works
             </Link>
           </div>
-        </div>
-      </section>
+          <HeroTicks
+            items={[
+              Number(data?.total) > 0 ? `${Number(data.total).toLocaleString()} recipes` : 'Free recipes',
+              'Carbs per serving',
+              'Free, no signup',
+            ]}
+          />
+        </PageHero>
 
-      <div className="mx-auto w-full max-w-screen-2xl px-4 sm:px-6 lg:px-10 py-8">
-        <nav aria-label="Recipe filters" className="space-y-3">
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            <FilterChip href={recipesHref({ quick })} active={!meal}>All meals</FilterChip>
-            {MEAL_FILTERS.map((f) => (
-              <FilterChip key={f.value} href={recipesHref({ meal: f.value, quick })} active={meal === f.value}>
-                {f.label}
+        <div className="container mx-auto px-4 py-8">
+          <nav aria-label="Recipe filters" className="space-y-3">
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              <FilterChip href={recipesHref({ quick })} active={!meal}>
+                All meals
               </FilterChip>
-            ))}
-          </div>
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {QUICK_FILTERS.map((f) => (
-              <FilterChip
-                key={f.value}
-                href={recipesHref({ meal, quick: quick === f.value ? null : f.value })}
-                active={quick === f.value}
-              >
-                {f.label}
-              </FilterChip>
-            ))}
-          </div>
-        </nav>
-
-        {unavailable ? (
-          <p className="mt-10 rounded-2xl border border-gray-200 bg-white p-6 text-gray-700">
-            Recipes are temporarily unavailable. Please try again in a moment.
-          </p>
-        ) : items.length === 0 ? (
-          <p className="mt-10 rounded-2xl border border-gray-200 bg-white p-6 text-gray-700">
-            No recipes match these filters yet.{' '}
-            <Link href="/recipes" className="font-semibold text-teal-700">See all recipes</Link>
-          </p>
-        ) : (
-          <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {items.map((recipe, i) => (
-              <Fragment key={recipe.id}>
-                <RecipeCard recipe={recipe} />
-                {/* After 12 recipes (full rows at 4, 3 or 2 per row): a full-width app banner. */}
-                {i === 11 && items.length > 12 ? (
-                  <div className="col-span-full flex flex-col gap-4 rounded-2xl bg-teal-50 p-6 md:flex-row md:items-center md:justify-between md:p-8">
-                    <div className="max-w-2xl">
-                      <p className="text-sm font-semibold uppercase tracking-wide text-teal-700">In the app</p>
-                      <h2 className="mt-1 text-xl font-bold text-gray-900 md:text-2xl">Snap your fridge, get recipes like these</h2>
-                      <p className="mt-2 text-gray-700">
-                        Personalised to your diabetes type, cuisine and the foods you avoid. Try Premium free for 7 days, no card needed.
-                      </p>
-                    </div>
-                    <Link href="/download" className="inline-flex w-fit flex-none rounded-full bg-teal-700 px-6 py-3 font-semibold text-white hover:bg-teal-800">
-                      Download GlucoForager
-                    </Link>
-                  </div>
-                ) : null}
-              </Fragment>
-            ))}
-          </div>
-        )}
-
-        {totalPages > 1 ? (
-          <nav aria-label="Pagination" className="mt-10 flex items-center justify-center gap-3">
-            {page > 1 ? (
-              <Link href={recipesHref({ meal, quick, page: page - 1 })} className="rounded-full border border-gray-200 bg-white px-5 py-2 font-semibold text-gray-700 hover:border-teal-600">
-                ← Previous
-              </Link>
-            ) : null}
-            <span className="text-sm text-gray-600">Page {page} of {totalPages}</span>
-            {page < totalPages ? (
-              <Link href={recipesHref({ meal, quick, page: page + 1 })} className="rounded-full border border-gray-200 bg-white px-5 py-2 font-semibold text-gray-700 hover:border-teal-600">
-                Next →
-              </Link>
-            ) : null}
+              {MEAL_FILTERS.map((f) => (
+                <FilterChip key={f.value} href={recipesHref({ meal: f.value, quick })} active={meal === f.value}>
+                  {f.label}
+                </FilterChip>
+              ))}
+            </div>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {QUICK_FILTERS.map((f) => (
+                <FilterChip
+                  key={f.value}
+                  href={recipesHref({ meal, quick: quick === f.value ? null : f.value })}
+                  active={quick === f.value}
+                >
+                  {f.label}
+                </FilterChip>
+              ))}
+            </div>
           </nav>
-        ) : null}
 
-        <div className="mt-14 grid gap-6 md:grid-cols-[1fr_320px]">
-          <section className="rounded-2xl border border-gray-200 bg-white p-6 text-gray-700">
-            <h2 className="text-xl font-bold text-gray-900">About these recipes</h2>
-            <p className="mt-3 leading-7">
-              Every recipe is designed with blood sugar in mind: mostly lower in carbs, built around protein, fiber and
-              vegetables, and checked for complete nutrition before it's published. Nutrition values are estimates per serving.
+          {unavailable ? (
+            <p className="mt-10 rounded-2xl border border-gray-200 bg-white p-6 text-gray-700">
+              Recipes are temporarily unavailable. Please try again in a moment.
             </p>
-            <p className="mt-3 text-sm leading-6 text-gray-500">
-              These recipes are general guidance, not medical advice. Your carb needs depend on your treatment and goals, so
-              check with your doctor, diabetes nurse or dietitian if you're unsure.
+          ) : items.length === 0 ? (
+            <p className="mt-10 rounded-2xl border border-gray-200 bg-white p-6 text-gray-700">
+              No recipes match these filters yet.{' '}
+              <Link href="/recipes" className="font-semibold text-teal-700">
+                See all recipes
+              </Link>
             </p>
-          </section>
-          <AppDownloadCard />
+          ) : (
+            <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {items.map((recipe, i) => (
+                <Fragment key={recipe.id}>
+                  <RecipeCard recipe={recipe} />
+                  {/* After 12 recipes (full rows at 4, 3 or 2 per row): a full-width app banner. */}
+                  {i === 11 && items.length > 12 ? (
+                    <div className="col-span-full flex flex-col gap-4 rounded-2xl bg-teal-50 p-6 md:flex-row md:items-center md:justify-between md:p-8">
+                      <div className="max-w-2xl">
+                        <p className="text-sm font-semibold uppercase tracking-wide text-teal-700">In the app</p>
+                        <h2 className="mt-1 text-xl font-bold text-gray-900 md:text-2xl">Snap your fridge, get recipes like these</h2>
+                        <p className="mt-2 text-gray-700">
+                          Personalised to your diabetes type, cuisine and the foods you avoid. Try Premium free for 7 days, no card needed.
+                        </p>
+                      </div>
+                      <Link
+                        href="/download"
+                        className="inline-flex w-fit flex-none rounded-full bg-teal-700 px-6 py-3 font-semibold text-white hover:bg-teal-800"
+                      >
+                        Download GlucoForager
+                      </Link>
+                    </div>
+                  ) : null}
+                </Fragment>
+              ))}
+            </div>
+          )}
+
+          {totalPages > 1 ? (
+            <nav aria-label="Pagination" className="mt-10 flex items-center justify-center gap-3">
+              {page > 1 ? (
+                <Link
+                  href={recipesHref({ meal, quick, page: page - 1 })}
+                  className="rounded-full border border-gray-200 bg-white px-5 py-2 font-semibold text-gray-700 hover:border-teal-600"
+                >
+                  ← Previous
+                </Link>
+              ) : null}
+              <span className="text-sm text-gray-600">
+                Page {page} of {totalPages}
+              </span>
+              {page < totalPages ? (
+                <Link
+                  href={recipesHref({ meal, quick, page: page + 1 })}
+                  className="rounded-full border border-gray-200 bg-white px-5 py-2 font-semibold text-gray-700 hover:border-teal-600"
+                >
+                  Next →
+                </Link>
+              ) : null}
+            </nav>
+          ) : null}
+
+          <div className="mt-14 grid gap-6 md:grid-cols-[1fr_320px]">
+            <section className="rounded-2xl border border-gray-200 bg-white p-6 text-gray-700">
+              <h2 className="text-xl font-bold text-gray-900">About these recipes</h2>
+              <p className="mt-3 leading-7">
+                Every recipe is designed with blood sugar in mind: mostly lower in carbs, built around protein, fiber and vegetables, and
+                checked for complete nutrition before it's published. Nutrition values are estimates per serving.
+              </p>
+              <p className="mt-3 text-sm leading-6 text-gray-500">
+                These recipes are general guidance, not medical advice. Your carb needs depend on your treatment and goals, so check with
+                your doctor, diabetes nurse or dietitian if you're unsure.
+              </p>
+            </section>
+            <AppDownloadCard />
+          </div>
         </div>
-      </div>
+      </main>
       <Footer />
-    </main>
+    </div>
   );
 }
