@@ -109,17 +109,22 @@ export default function ContactPage() {
   return (
     <div className="min-h-screen bg-white text-[#0E2A2D]">
       <Header />
-      <main className="pt-24">
-        <div className="container mx-auto space-y-8 px-4">
-          <section className="rounded-[32px] bg-[#E3F4EE] px-6 py-10 sm:px-10 md:px-14 md:py-14">
-            <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#1B7F74]">Contact</p>
+      <main className="pt-20">
+        <section className="relative overflow-hidden bg-gradient-to-br from-[#0B3B3C] via-[#0F5552] to-[#1B7F74] text-white">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-[#5FD1B8]/20 blur-3xl"
+          />
+          <div className="container relative mx-auto px-4 py-12 md:py-16">
+            <p className="mb-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[#9FE3D3]">Contact</p>
             <h1 className="mb-4 text-[2.4rem] font-bold leading-[1.05] tracking-[-0.03em] sm:text-[3.2rem]">We’re here to help.</h1>
-            <p className="max-w-2xl text-[17px] leading-relaxed text-[#4A5F62]">
+            <p className="max-w-2xl text-[17px] leading-relaxed text-white/80">
               Questions about the app, your account or Premium? Send us a message and a member of our team will get back to you, usually
               within 24 hours.
             </p>
-          </section>
-
+          </div>
+        </section>
+        <div className="container mx-auto space-y-8 px-4 pt-10">
           <div className="grid gap-8 lg:grid-cols-[1fr_1.5fr]">
             {/* LEFT: quick answers + details */}
             <aside className="order-2 space-y-6 lg:order-1">
@@ -157,7 +162,7 @@ export default function ContactPage() {
                   </div>
                   <div>
                     <dt className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#8AA0A3]">Support hours</dt>
-                    <dd className="mt-1 text-[#3D5255]">Monday to Friday, 9am to 6pm UK time. Weekend replies may be slower.</dd>
+                    <dd className="mt-1 text-[#3D5255]">Monday to Friday, 9am to 6pm. Weekend replies may be slower.</dd>
                   </div>
                   <div>
                     <dt className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#8AA0A3]">Press and partnerships</dt>
